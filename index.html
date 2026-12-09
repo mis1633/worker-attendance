@@ -56,7 +56,7 @@
 
     <button onclick="startCamera()">OPEN FRONT CAMERA</button>
 
-    <p id="status">Loading face detection library...</p>
+    <p id="status">Loading face recognition models...</p>
   </div>
 
   <script>
@@ -68,21 +68,35 @@
 
     let modelsReady = false;
     let cameraStream = null;
+    let detecting = false;
 
     async function loadModels() {
       try {
+        status.textContent = "Loading face recognition models...";
+
         await faceapi.nets.tinyFaceDetector.loadFromUri(MODEL_URL);
+        await faceapi.nets.faceLandmark68Net.loadFromUri(MODEL_URL);
+        await faceapi.nets.faceRecognitionNet.loadFromUri(MODEL_URL);
+
         modelsReady = true;
-        status.textContent = "Face detection model loaded.";
+
+        status.textContent =
+          "All face recognition models loaded successfully.";
+
       } catch (error) {
-        status.textContent = "Model loading failed: " + error.message;
+        status.textContent =
+          "Model loading failed: " + error.message;
       }
     }
 
     async function startCamera() {
       try {
         if (!modelsReady) {
-          status.textContent = "Please wait for the model to load.";
+          status.textContent = "Please wait for models to load.";
+          return;
+        }
+
+        if (cameraStream) {
           return;
         }
 
@@ -100,31 +114,44 @@
         detectFace();
 
       } catch (error) {
-        status.textContent = "Camera error: " + error.message;
+        status.textContent =
+          "Camera error: " + error.name + " - " + error.message;
       }
     }
 
     async function detectFace() {
-      if (!cameraStream || video.paused) return;
+      if (!cameraStream || detecting) return;
+
+      detecting = true;
 
       try {
-        const result = await faceapi.detectSingleFace(
-          video,
-          new faceapi.TinyFaceDetectorOptions()
-        );
+        const result = await faceapi
+          .detectSingleFace(
+            video,
+            new faceapi.TinyFaceDetectorOptions()
+          )
+          .withFaceLandmarks()
+          .withFaceDescriptor();
 
         if (result) {
-          status.textContent = "Face detected successfully!";
+          status.textContent =
+            "Face descriptor generated successfully!";
+
         } else {
-          status.textContent = "No face detected. Look at the camera.";
+          status.textContent =
+            "No face detected. Look at the camera.";
         }
 
       } catch (error) {
-        status.textContent = "Detection error: " + error.message;
-      }
+        status.textContent =
+          "Recognition error: " + error.message;
 
-      if (cameraStream) {
-        setTimeout(detectFace, 700);
+      } finally {
+        detecting = false;
+
+        if (cameraStream) {
+          setTimeout(detectFace, 1000);
+        }
       }
     }
 

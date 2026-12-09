@@ -50,6 +50,10 @@
       font-weight: bold;
       overflow-wrap: anywhere;
     }
+
+    #results {
+      overflow-wrap: anywhere;
+    }
   </style>
 </head>
 
@@ -62,7 +66,13 @@
 
   <video id="camera" autoplay playsinline muted></video>
 
-  <button onclick="startCamera()">OPEN FRONT CAMERA</button>
+  <button onclick="startCamera()">
+    OPEN FRONT CAMERA
+  </button>
+
+  <button onclick="loadModels()">
+    RETRY MODEL LOADING
+  </button>
 
   <button id="captureA" onclick="captureSample('A')" disabled>
     CAPTURE PERSON A
@@ -80,9 +90,11 @@
     RESET TEST
   </button>
 
-  <p id="status">Loading face recognition models...</p>
+  <p id="status">Preparing face recognition...</p>
 
-  <p id="sampleCount">Person A: 0/5 | Person B: 0/5</p>
+  <p id="sampleCount">
+    Person A: 0/5 | Person B: 0/5
+  </p>
 
   <div id="results"></div>
 
@@ -95,11 +107,15 @@ const status = document.getElementById("status");
 const sampleCount = document.getElementById("sampleCount");
 const results = document.getElementById("results");
 
-const MODEL_URL =
-  "https://justadudewhoacks.github.io/face-api.js/models";
+const MODEL_SOURCES = [
+  "https://cdn.jsdelivr.net/gh/justadudewhohacks/face-api.js@master/weights",
+  "https://justadudewhohacks.github.io/face-api.js/models"
+];
 
 let modelsReady = false;
+let loadingModels = false;
 let cameraStream = null;
+let capturing = false;
 
 let samplesA = [];
 let samplesB = [];
@@ -107,62 +123,129 @@ let samplesB = [];
 const MAX_SAMPLES = 5;
 
 
-// LOAD MODELS
+// LOAD FACE RECOGNITION MODELS
 
 async function loadModels() {
 
+  if (loadingModels || modelsReady) return;
+
+  loadingModels = true;
+
+  document.getElementById("captureA").disabled = true;
+  document.getElementById("captureB").disabled = true;
+
   try {
 
-    status.textContent = "Loading face recognition models...";
+    if (typeof faceapi === "undefined") {
+      throw new Error("Face API library could not load.");
+    }
 
-    await faceapi.nets.tinyFaceDetector.loadFromUri(MODEL_URL);
-    await faceapi.nets.faceLandmark68Net.loadFromUri(MODEL_URL);
-    await faceapi.nets.faceRecognitionNet.loadFromUri(MODEL_URL);
+    let loaded = false;
+    let lastError = null;
+
+    for (const source of MODEL_SOURCES) {
+
+      try {
+
+        status.textContent =
+          "Trying model source: " + source;
+
+        await faceapi.nets.tinyFaceDetector.loadFromUri(source);
+
+        status.textContent = "Loading face landmarks...";
+
+        await faceapi.nets.faceLandmark68Net.loadFromUri(source);
+
+        status.textContent = "Loading face recognition model...";
+
+        await faceapi.nets.faceRecognitionNet.loadFromUri(source);
+
+        loaded = true;
+
+        break;
+
+      } catch (error) {
+
+        lastError = error;
+
+        console.error("Model source failed:", source, error);
+
+      }
+
+    }
+
+    if (!loaded) {
+      throw lastError || new Error("All model sources failed.");
+    }
 
     modelsReady = true;
 
     document.getElementById("captureA").disabled = false;
     document.getElementById("captureB").disabled = false;
 
-    status.textContent = "All models loaded successfully.";
+    status.textContent =
+      "All three face recognition models loaded successfully.";
 
   } catch (error) {
 
-    status.textContent = "Model loading failed: " + error.message;
+    modelsReady = false;
+
+    status.textContent =
+      "Model loading failed: " +
+      (error.message || String(error));
+
+  } finally {
+
+    loadingModels = false;
 
   }
 
 }
 
 
-// OPEN CAMERA
+// OPEN FRONT CAMERA
 
 async function startCamera() {
 
   try {
 
-    if (!modelsReady) {
-      status.textContent = "Please wait for models to load.";
+    if (cameraStream) {
+      status.textContent = "Camera is already open.";
       return;
     }
 
-    if (cameraStream) return;
+    if (!navigator.mediaDevices ||
+        !navigator.mediaDevices.getUserMedia) {
+
+      throw new Error("Camera access is not supported by this browser.");
+
+    }
 
     cameraStream = await navigator.mediaDevices.getUserMedia({
-      video: { facingMode: "user" },
+
+      video: {
+        facingMode: "user"
+      },
+
       audio: false
+
     });
 
     video.srcObject = cameraStream;
 
     await video.play();
 
-    status.textContent = "Camera ready. Start capturing samples.";
+    status.textContent =
+      modelsReady
+        ? "Camera ready. Capture your face."
+        : "Camera ready. Waiting for face recognition models.";
 
   } catch (error) {
 
+    cameraStream = null;
+
     status.textContent =
-      "Camera error: " + error.message;
+      "Camera error: " + error.name + " - " + error.message;
 
   }
 
@@ -184,17 +267,36 @@ function updateCount() {
 
 async function captureSample(person) {
 
-  if (!cameraStream || !modelsReady) {
-    status.textContent = "Open the camera first.";
+  if (!cameraStream) {
+
+    status.textContent = "Please open the camera first.";
+
     return;
+
   }
+
+  if (!modelsReady) {
+
+    status.textContent = "Face recognition models are not ready.";
+
+    return;
+
+  }
+
+  if (capturing) return;
 
   const target = person === "A" ? samplesA : samplesB;
 
   if (target.length >= MAX_SAMPLES) {
-    status.textContent = "All 5 samples already captured for Person " + person + ".";
+
+    status.textContent =
+      "All 5 samples already captured for Person " + person + ".";
+
     return;
+
   }
+
+  capturing = true;
 
   try {
 
@@ -202,18 +304,23 @@ async function captureSample(person) {
       "Capturing Person " + person + "... Look directly at camera.";
 
     const detection = await faceapi
+
       .detectSingleFace(
         video,
         new faceapi.TinyFaceDetectorOptions()
       )
+
       .withFaceLandmarks()
+
       .withFaceDescriptor();
 
     if (!detection) {
 
-      status.textContent = "No face detected. Please try again.";
+      status.textContent =
+        "No face detected. Please try again.";
 
       return;
+
     }
 
     target.push(detection.descriptor);
@@ -229,6 +336,10 @@ async function captureSample(person) {
     status.textContent =
       "Capture error: " + error.message;
 
+  } finally {
+
+    capturing = false;
+
   }
 
 }
@@ -241,9 +352,16 @@ function calculateAverageDistance(samples1, samples2) {
   let total = 0;
   let count = 0;
 
+  const samePersonSamples = samples1 === samples2;
+
   for (let i = 0; i < samples1.length; i++) {
 
     for (let j = 0; j < samples2.length; j++) {
+
+      // Exclude self-comparisons and duplicate pairs
+      if (samePersonSamples && j <= i) {
+        continue;
+      }
 
       total += faceapi.euclideanDistance(
         samples1[i],
@@ -265,23 +383,34 @@ function calculateAverageDistance(samples1, samples2) {
 
 function compareSamples() {
 
+  if (!modelsReady) {
+    status.textContent = "Models are not ready.";
+    return;
+  }
+
   if (samplesA.length !== 5 || samplesB.length !== 5) {
 
     status.textContent =
       "Capture all 5 samples for both people first.";
 
     return;
+
   }
 
-  const sameA = calculateAverageDistance(samplesA, samplesA);
-  const sameB = calculateAverageDistance(samplesB, samplesB);
-  const different = calculateAverageDistance(samplesA, samplesB);
+  const sameA =
+    calculateAverageDistance(samplesA, samplesA);
 
-  results.innerHTML =
-    "<h3>Comparison Results</h3>" +
-    "<p>Person A average distance: " + sameA.toFixed(4) + "</p>" +
-    "<p>Person B average distance: " + sameB.toFixed(4) + "</p>" +
-    "<p>Between persons average distance: " + different.toFixed(4) + "</p>";
+  const sameB =
+    calculateAverageDistance(samplesB, samplesB);
+
+  const different =
+    calculateAverageDistance(samplesA, samplesB);
+
+  results.textContent =
+    "Person A average distance: " + sameA.toFixed(4) +
+    " | Person B average distance: " + sameB.toFixed(4) +
+    " | Between persons average distance: " +
+    different.toFixed(4);
 
   status.textContent =
     "Comparison completed successfully.";
@@ -296,7 +425,7 @@ function resetTest() {
   samplesA = [];
   samplesB = [];
 
-  results.innerHTML = "";
+  results.textContent = "";
 
   updateCount();
 
@@ -306,7 +435,7 @@ function resetTest() {
 }
 
 
-// INITIALIZE
+// START MODEL LOADING
 
 loadModels();
 

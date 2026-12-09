@@ -32,13 +32,17 @@
 
     button {
       width: 100%;
-      padding: 15px;
-      margin-top: 15px;
+      padding: 14px;
+      margin-top: 12px;
       border: none;
       border-radius: 8px;
       background: #2563eb;
       color: white;
-      font-size: 17px;
+      font-size: 16px;
+    }
+
+    button:disabled {
+      background: #94a3b8;
     }
 
     #status {
@@ -51,204 +55,262 @@
 
 <body>
 
-  <div class="container">
+<div class="container">
 
-    <h2>WORKER ATTENDANCE</h2>
-    <h3>Face Recognition Test</h3>
+  <h2>WORKER ATTENDANCE</h2>
+  <h3>Face Recognition Accuracy Test</h3>
 
-    <video id="camera" autoplay playsinline muted></video>
+  <video id="camera" autoplay playsinline muted></video>
 
-    <button onclick="startCamera()">
-      OPEN FRONT CAMERA
-    </button>
+  <button onclick="startCamera()">OPEN FRONT CAMERA</button>
 
-    <button onclick="captureFace()">
-      CAPTURE / COMPARE FACE
-    </button>
+  <button id="captureA" onclick="captureSample('A')" disabled>
+    CAPTURE PERSON A
+  </button>
 
-    <button onclick="resetComparison()">
-      RESET COMPARISON
-    </button>
+  <button id="captureB" onclick="captureSample('B')" disabled>
+    CAPTURE PERSON B
+  </button>
 
-    <p id="status">Loading face recognition models...</p>
+  <button onclick="compareSamples()">
+    COMPARE ALL SAMPLES
+  </button>
 
-  </div>
+  <button onclick="resetTest()">
+    RESET TEST
+  </button>
 
-  <script>
+  <p id="status">Loading face recognition models...</p>
 
-    const video = document.getElementById("camera");
-    const status = document.getElementById("status");
+  <p id="sampleCount">Person A: 0/5 | Person B: 0/5</p>
 
-    const MODEL_URL =
-      "https://justadudewhohacks.github.io/face-api.js/models";
+  <div id="results"></div>
 
-    let modelsReady = false;
-    let cameraStream = null;
-    let firstDescriptor = null;
+</div>
 
-    // LOAD FACE RECOGNITION MODELS
+<script>
 
-    async function loadModels() {
+const video = document.getElementById("camera");
+const status = document.getElementById("status");
+const sampleCount = document.getElementById("sampleCount");
+const results = document.getElementById("results");
 
-      try {
+const MODEL_URL =
+  "https://justadudewhoacks.github.io/face-api.js/models";
 
-        status.textContent =
-          "Loading face recognition models...";
+let modelsReady = false;
+let cameraStream = null;
 
-        await faceapi.nets.tinyFaceDetector.loadFromUri(MODEL_URL);
+let samplesA = [];
+let samplesB = [];
 
-        await faceapi.nets.faceLandmark68Net.loadFromUri(MODEL_URL);
+const MAX_SAMPLES = 5;
 
-        await faceapi.nets.faceRecognitionNet.loadFromUri(MODEL_URL);
 
-        modelsReady = true;
+// LOAD MODELS
 
-        status.textContent =
-          "All face recognition models loaded successfully.";
+async function loadModels() {
 
-      } catch (error) {
+  try {
 
-        status.textContent =
-          "Model loading failed: " + error.message;
+    status.textContent = "Loading face recognition models...";
 
-      }
+    await faceapi.nets.tinyFaceDetector.loadFromUri(MODEL_URL);
+    await faceapi.nets.faceLandmark68Net.loadFromUri(MODEL_URL);
+    await faceapi.nets.faceRecognitionNet.loadFromUri(MODEL_URL);
+
+    modelsReady = true;
+
+    document.getElementById("captureA").disabled = false;
+    document.getElementById("captureB").disabled = false;
+
+    status.textContent = "All models loaded successfully.";
+
+  } catch (error) {
+
+    status.textContent = "Model loading failed: " + error.message;
+
+  }
+
+}
+
+
+// OPEN CAMERA
+
+async function startCamera() {
+
+  try {
+
+    if (!modelsReady) {
+      status.textContent = "Please wait for models to load.";
+      return;
+    }
+
+    if (cameraStream) return;
+
+    cameraStream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: "user" },
+      audio: false
+    });
+
+    video.srcObject = cameraStream;
+
+    await video.play();
+
+    status.textContent = "Camera ready. Start capturing samples.";
+
+  } catch (error) {
+
+    status.textContent =
+      "Camera error: " + error.message;
+
+  }
+
+}
+
+
+// UPDATE SAMPLE COUNT
+
+function updateCount() {
+
+  sampleCount.textContent =
+    "Person A: " + samplesA.length + "/5 | " +
+    "Person B: " + samplesB.length + "/5";
+
+}
+
+
+// CAPTURE FACE SAMPLE
+
+async function captureSample(person) {
+
+  if (!cameraStream || !modelsReady) {
+    status.textContent = "Open the camera first.";
+    return;
+  }
+
+  const target = person === "A" ? samplesA : samplesB;
+
+  if (target.length >= MAX_SAMPLES) {
+    status.textContent = "All 5 samples already captured for Person " + person + ".";
+    return;
+  }
+
+  try {
+
+    status.textContent =
+      "Capturing Person " + person + "... Look directly at camera.";
+
+    const detection = await faceapi
+      .detectSingleFace(
+        video,
+        new faceapi.TinyFaceDetectorOptions()
+      )
+      .withFaceLandmarks()
+      .withFaceDescriptor();
+
+    if (!detection) {
+
+      status.textContent = "No face detected. Please try again.";
+
+      return;
+    }
+
+    target.push(detection.descriptor);
+
+    updateCount();
+
+    status.textContent =
+      "Person " + person + " sample " +
+      target.length + " captured successfully.";
+
+  } catch (error) {
+
+    status.textContent =
+      "Capture error: " + error.message;
+
+  }
+
+}
+
+
+// CALCULATE AVERAGE DISTANCE
+
+function calculateAverageDistance(samples1, samples2) {
+
+  let total = 0;
+  let count = 0;
+
+  for (let i = 0; i < samples1.length; i++) {
+
+    for (let j = 0; j < samples2.length; j++) {
+
+      total += faceapi.euclideanDistance(
+        samples1[i],
+        samples2[j]
+      );
+
+      count++;
 
     }
 
+  }
 
-    // OPEN FRONT CAMERA
+  return count ? total / count : null;
 
-    async function startCamera() {
-
-      try {
-
-        if (!modelsReady) {
-
-          status.textContent =
-            "Please wait for models to load.";
-
-          return;
-
-        }
-
-        if (cameraStream) {
-          return;
-        }
-
-        cameraStream =
-          await navigator.mediaDevices.getUserMedia({
-
-            video: {
-              facingMode: "user"
-            },
-
-            audio: false
-
-          });
-
-        video.srcObject = cameraStream;
-
-        await video.play();
-
-        status.textContent =
-          "Camera ready. You can capture your face.";
-
-      } catch (error) {
-
-        status.textContent =
-          "Camera error: " +
-          error.name + " - " + error.message;
-
-      }
-
-    }
+}
 
 
-    // CAPTURE AND COMPARE FACE
+// COMPARE SAMPLES
 
-    async function captureFace() {
+function compareSamples() {
 
-      if (!cameraStream || !modelsReady) {
+  if (samplesA.length !== 5 || samplesB.length !== 5) {
 
-        status.textContent =
-          "Open the camera first.";
+    status.textContent =
+      "Capture all 5 samples for both people first.";
 
-        return;
+    return;
+  }
 
-      }
+  const sameA = calculateAverageDistance(samplesA, samplesA);
+  const sameB = calculateAverageDistance(samplesB, samplesB);
+  const different = calculateAverageDistance(samplesA, samplesB);
 
-      try {
+  results.innerHTML =
+    "<h3>Comparison Results</h3>" +
+    "<p>Person A average distance: " + sameA.toFixed(4) + "</p>" +
+    "<p>Person B average distance: " + sameB.toFixed(4) + "</p>" +
+    "<p>Between persons average distance: " + different.toFixed(4) + "</p>";
 
-        status.textContent =
-          "Capturing face... Please look at the camera.";
+  status.textContent =
+    "Comparison completed successfully.";
 
-        const result = await faceapi
-
-          .detectSingleFace(
-            video,
-            new faceapi.TinyFaceDetectorOptions()
-          )
-
-          .withFaceLandmarks()
-
-          .withFaceDescriptor();
-
-        if (!result) {
-
-          status.textContent =
-            "No face detected. Please try again.";
-
-          return;
-
-        }
-
-        if (!firstDescriptor) {
-
-          firstDescriptor = result.descriptor;
-
-          status.textContent =
-            "First capture successful! Capture your face again.";
-
-        } else {
-
-          const distance = faceapi.euclideanDistance(
-            firstDescriptor,
-            result.descriptor
-          );
-
-          status.textContent =
-            "Face comparison completed. Distance: " +
-            distance.toFixed(4);
-
-        }
-
-      } catch (error) {
-
-        status.textContent =
-          "Face comparison error: " + error.message;
-
-      }
-
-    }
+}
 
 
-    // RESET FACE COMPARISON
+// RESET TEST
 
-    function resetComparison() {
+function resetTest() {
 
-      firstDescriptor = null;
+  samplesA = [];
+  samplesB = [];
 
-      status.textContent =
-        "Comparison reset. Capture your face again.";
+  results.innerHTML = "";
 
-    }
+  updateCount();
+
+  status.textContent =
+    "Test reset. Start capturing Person A.";
+
+}
 
 
-    // LOAD MODELS WHEN PAGE OPENS
+// INITIALIZE
 
-    loadModels();
+loadModels();
 
-  </script>
+</script>
 
 </body>
 </html>

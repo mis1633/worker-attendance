@@ -3,8 +3,7 @@
 <html>
 <head>
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Worker Attendance - Recognition Test</title>
-
+  <title>Face Recognition Test</title>
   <script src="https://cdn.jsdelivr.net/npm/face-api.js@0.22.2/dist/face-api.min.js"></script>
 
   <style>
@@ -12,62 +11,53 @@
       font-family: Arial, sans-serif;
       background: #f1f5f9;
       text-align: center;
-      padding: 15px;
+      padding: 12px;
     }
-
     .container {
       max-width: 450px;
-      margin: 15px auto;
-      padding: 20px;
+      margin: auto;
+      padding: 18px;
       background: white;
       border-radius: 15px;
     }
-
     video {
       width: 100%;
       border-radius: 12px;
       background: black;
       transform: scaleX(-1);
     }
-
     button {
       width: 100%;
       padding: 13px;
-      margin-top: 10px;
+      margin-top: 9px;
       border: none;
       border-radius: 8px;
       background: #2563eb;
       color: white;
       font-size: 15px;
     }
-
     button:disabled {
       background: #94a3b8;
     }
-
-    #status, #sampleCount {
+    #status {
       font-weight: bold;
       overflow-wrap: anywhere;
     }
-
     #results {
-      margin-top: 20px;
+      margin-top: 18px;
       text-align: left;
       overflow-x: auto;
     }
-
     table {
       width: 100%;
       border-collapse: collapse;
       font-size: 13px;
     }
-
     th, td {
       padding: 9px;
       border: 1px solid #ddd;
       text-align: center;
     }
-
     th {
       background: #e2e8f0;
     }
@@ -75,112 +65,79 @@
 </head>
 
 <body>
-
 <div class="container">
 
-  <h2>WORKER ATTENDANCE</h2>
-  <h3>Five-Person Recognition Test</h3>
+  <h2>FACE RECOGNITION TEST</h2>
 
   <video id="camera" autoplay playsinline muted></video>
 
   <button onclick="startCamera()">OPEN FRONT CAMERA</button>
 
-  <button onclick="loadModels()">RETRY MODEL LOADING</button>
+  <p id="status">Loading models...</p>
 
-  <h3>Capture Face Samples</h3>
+  <h3>Stage 1: Original Samples</h3>
+  <p id="sampleCount">A: 0/5 | B: 0/5 | C: 0/5 | D: 0/5 | E: 0/5</p>
 
-  <button onclick="captureSample('A')" id="btnA" disabled>
-    CAPTURE PERSON A
-  </button>
+  <button onclick="captureBaseline('A')" id="baseA" disabled>CAPTURE PERSON A</button>
+  <button onclick="captureBaseline('B')" id="baseB" disabled>CAPTURE PERSON B</button>
+  <button onclick="captureBaseline('C')" id="baseC" disabled>CAPTURE PERSON C</button>
+  <button onclick="captureBaseline('D')" id="baseD" disabled>CAPTURE PERSON D</button>
+  <button onclick="captureBaseline('E')" id="baseE" disabled>CAPTURE PERSON E</button>
 
-  <button onclick="captureSample('B')" id="btnB" disabled>
-    CAPTURE PERSON B
-  </button>
+  <h3>Stage 2: New Recognition Test</h3>
 
-  <button onclick="captureSample('C')" id="btnC" disabled>
-    CAPTURE PERSON C
-  </button>
+  <p>These buttons become available after all 25 original samples are captured.</p>
 
-  <button onclick="captureSample('D')" id="btnD" disabled>
-    CAPTURE PERSON D
-  </button>
-
-  <button onclick="captureSample('E')" id="btnE" disabled>
-    CAPTURE PERSON E
-  </button>
-
-  <p id="sampleCount">
-    A: 0/5 | B: 0/5 | C: 0/5 | D: 0/5 | E: 0/5
-  </p>
-
-  <button onclick="compareSamples()">
-    COMPARE ALL FIVE PEOPLE
-  </button>
-
-  <button onclick="resetTest()">
-    RESET TEST
-  </button>
-
-  <p id="status">Loading recognition models...</p>
+  <button onclick="testNewFace('A')" id="testA" disabled>TEST NEW FACE OF A</button>
+  <button onclick="testNewFace('B')" id="testB" disabled>TEST NEW FACE OF B</button>
+  <button onclick="testNewFace('C')" id="testC" disabled>TEST NEW FACE OF C</button>
+  <button onclick="testNewFace('D')" id="testD" disabled>TEST NEW FACE OF D</button>
+  <button onclick="testNewFace('E')" id="testE" disabled>TEST NEW FACE OF E</button>
 
   <div id="results"></div>
+
+  <button onclick="resetTest()">RESET ALL TEST DATA</button>
 
 </div>
 
 <script>
-
 const video = document.getElementById("camera");
-const status = document.getElementById("status");
+const statusBox = document.getElementById("status");
 const sampleCount = document.getElementById("sampleCount");
 const results = document.getElementById("results");
+
+const names = ["A", "B", "C", "D", "E"];
 
 const MODEL_SOURCES = [
   "https://cdn.jsdelivr.net/gh/justadudewhohacks/face-api.js@master/weights",
   "https://justadudewhohacks.github.io/face-api.js/models"
 ];
 
-const MAX_SAMPLES = 5;
+// Original samples stay in temporary browser memory.
+const baseline = {
+  A: [], B: [], C: [], D: [], E: []
+};
 
-const people = {
-  A: [],
-  B: [],
-  C: [],
-  D: [],
-  E: []
+// Prevent testing the same person more than once.
+const tested = {
+  A: false, B: false, C: false, D: false, E: false
 };
 
 let modelsReady = false;
-let loadingModels = false;
 let cameraStream = null;
-let capturing = false;
+let busy = false;
 
 
 // LOAD MODELS
 
 async function loadModels() {
-
-  if (loadingModels || modelsReady) return;
-
-  loadingModels = true;
-
-  ["A", "B", "C", "D", "E"].forEach(person => {
-    document.getElementById("btn" + person).disabled = true;
-  });
-
   try {
-
-    if (typeof faceapi === "undefined") {
-      throw new Error("Face API library could not load.");
-    }
-
     let loaded = false;
     let lastError = null;
 
     for (const source of MODEL_SOURCES) {
-
       try {
-
-        status.textContent = "Loading models...";
+        statusBox.textContent = "Loading recognition models...";
 
         await faceapi.nets.tinyFaceDetector.loadFromUri(source);
         await faceapi.nets.faceLandmark68Net.loadFromUri(source);
@@ -188,55 +145,31 @@ async function loadModels() {
 
         loaded = true;
         break;
-
       } catch (error) {
-
         lastError = error;
-        console.error("Model source failed:", source, error);
-
+        console.error(error);
       }
     }
 
-    if (!loaded) {
-      throw lastError || new Error("All model sources failed.");
-    }
+    if (!loaded) throw lastError || new Error("Models failed to load.");
 
     modelsReady = true;
+    updateButtons();
 
-    ["A", "B", "C", "D", "E"].forEach(person => {
-      document.getElementById("btn" + person).disabled = false;
-    });
-
-    status.textContent =
-      "All recognition models loaded successfully.";
-
+    statusBox.textContent = "Models loaded successfully.";
   } catch (error) {
-
-    status.textContent =
-      "Model loading failed: " + error.message;
-
-  } finally {
-
-    loadingModels = false;
-
+    statusBox.textContent = "Model loading failed: " + error.message;
   }
 }
 
 
-// OPEN CAMERA
+// CAMERA
 
 async function startCamera() {
-
   try {
-
     if (cameraStream) {
-      status.textContent = "Camera is already open.";
+      statusBox.textContent = "Camera is already open.";
       return;
-    }
-
-    if (!navigator.mediaDevices ||
-        !navigator.mediaDevices.getUserMedia) {
-      throw new Error("Camera access is not supported.");
     }
 
     cameraStream = await navigator.mediaDevices.getUserMedia({
@@ -247,237 +180,197 @@ async function startCamera() {
     video.srcObject = cameraStream;
     await video.play();
 
-    status.textContent = modelsReady
-      ? "Camera ready. Capture face samples."
-      : "Camera ready. Waiting for recognition models.";
-
+    statusBox.textContent = "Camera ready.";
   } catch (error) {
-
-    cameraStream = null;
-
-    status.textContent =
-      "Camera error: " + error.message;
-
+    statusBox.textContent = "Camera error: " + error.message;
   }
 }
 
 
-// UPDATE COUNTS
+// BUTTONS
 
-function updateCount() {
+function updateButtons() {
+  const allCaptured = names.every(n => baseline[n].length === 5);
 
-  sampleCount.textContent =
-    "A: " + people.A.length + "/5 | " +
-    "B: " + people.B.length + "/5 | " +
-    "C: " + people.C.length + "/5 | " +
-    "D: " + people.D.length + "/5 | " +
-    "E: " + people.E.length + "/5";
+  names.forEach(n => {
+    document.getElementById("base" + n).disabled =
+      !modelsReady || baseline[n].length >= 5;
 
+    document.getElementById("test" + n).disabled =
+      !modelsReady || !allCaptured || tested[n];
+  });
+
+  sampleCount.textContent = names.map(n =>
+    n + ": " + baseline[n].length + "/5"
+  ).join(" | ");
+
+  if (allCaptured) {
+    statusBox.textContent =
+      "All 25 original samples captured. New recognition tests are ready.";
+  }
 }
 
 
-// CAPTURE FACE
+// CAPTURE ORIGINAL SAMPLES
 
-async function captureSample(person) {
+async function captureBaseline(person) {
+  if (busy) return;
 
   if (!cameraStream) {
-    status.textContent = "Please open the camera first.";
+    statusBox.textContent = "Open camera first.";
     return;
   }
 
-  if (!modelsReady) {
-    status.textContent = "Recognition models are not ready.";
-    return;
-  }
+  if (baseline[person].length >= 5) return;
 
-  if (capturing) return;
-
-  if (people[person].length >= MAX_SAMPLES) {
-    status.textContent =
-      "Five samples already captured for Person " + person;
-    return;
-  }
-
-  capturing = true;
+  busy = true;
 
   try {
-
-    status.textContent =
-      "Capturing Person " + person + "...";
+    statusBox.textContent = "Capturing original sample for " + person + "...";
 
     const detection = await faceapi
-      .detectSingleFace(
-        video,
-        new faceapi.TinyFaceDetectorOptions()
-      )
+      .detectSingleFace(video, new faceapi.TinyFaceDetectorOptions())
       .withFaceLandmarks()
       .withFaceDescriptor();
 
     if (!detection) {
-      status.textContent = "No face detected. Try again.";
+      statusBox.textContent = "No face detected. Try again.";
       return;
     }
 
-    people[person].push(detection.descriptor);
+    baseline[person].push(Array.from(detection.descriptor));
 
-    updateCount();
+    statusBox.textContent =
+      "Person " + person + ": sample " +
+      baseline[person].length + " captured.";
 
-    status.textContent =
-      "Person " + person + " sample " +
-      people[person].length + " captured.";
+    updateButtons();
 
   } catch (error) {
-
-    status.textContent =
-      "Capture error: " + error.message;
-
+    statusBox.textContent = "Capture error: " + error.message;
   } finally {
-
-    capturing = false;
-
+    busy = false;
   }
 }
 
 
-// AVERAGE DISTANCE
+// AVERAGE DISTANCE FROM NEW SAMPLE TO ORIGINAL GROUP
 
-function averageDistance(group1, group2, samePerson) {
-
+function averageToGroup(newDescriptor, group) {
   let total = 0;
-  let count = 0;
 
-  for (let i = 0; i < group1.length; i++) {
-
-    for (let j = 0; j < group2.length; j++) {
-
-      if (samePerson && j <= i) continue;
-
-      total += faceapi.euclideanDistance(
-        group1[i],
-        group2[j]
-      );
-
-      count++;
-
-    }
+  for (const oldDescriptor of group) {
+    total += faceapi.euclideanDistance(
+      new Float32Array(newDescriptor),
+      new Float32Array(oldDescriptor)
+    );
   }
 
-  return count > 0 ? total / count : null;
-
+  return total / group.length;
 }
 
 
-// COMPARE ALL PEOPLE
+// TEST ONE NEW FACE
 
-function compareSamples() {
+async function testNewFace(person) {
+  if (busy) return;
 
-  if (!modelsReady) {
-    status.textContent = "Models are not ready.";
+  if (!cameraStream) {
+    statusBox.textContent = "Open camera first.";
     return;
   }
 
-  const names = ["A", "B", "C", "D", "E"];
+  if (!names.every(n => baseline[n].length === 5)) {
+    statusBox.textContent = "Capture all 25 original samples first.";
+    return;
+  }
 
-  for (const name of names) {
+  if (tested[person]) return;
 
-    if (people[name].length !== MAX_SAMPLES) {
+  busy = true;
 
-      status.textContent =
-        "Please capture all 5 samples for Person " + name;
+  try {
+    statusBox.textContent = "Capturing new face of " + person + "...";
 
+    const detection = await faceapi
+      .detectSingleFace(video, new faceapi.TinyFaceDetectorOptions())
+      .withFaceLandmarks()
+      .withFaceDescriptor();
+
+    if (!detection) {
+      statusBox.textContent = "No face detected. Please try again.";
       return;
     }
-  }
 
-  let html = `
-    <h3>Same-Person Results</h3>
-    <table>
-      <tr>
-        <th>Person</th>
-        <th>Average Distance</th>
-      </tr>
-  `;
+    const newDescriptor = Array.from(detection.descriptor);
+    const distances = {};
 
-  for (const name of names) {
+    for (const name of names) {
+      distances[name] = averageToGroup(newDescriptor, baseline[name]);
+    }
 
-    const avg = averageDistance(
-      people[name],
-      people[name],
-      true
-    );
+    const ranked = names
+      .map(name => ({ name, distance: distances[name] }))
+      .sort((a, b) => a.distance - b.distance);
 
-    html += `
-      <tr>
-        <td>${name}</td>
-        <td>${avg.toFixed(4)}</td>
-      </tr>
+    const closest = ranked[0];
+
+    tested[person] = true;
+
+    let html = `
+      <h3>New Face Test: Person ${person}</h3>
+      <p>Expected person: <b>${person}</b></p>
+      <p>Closest match: <b>${closest.name}</b></p>
+      <p>Result: <b>${closest.name === person ? "Correct closest match" : "Incorrect closest match"}</b></p>
+      <table>
+        <tr><th>Person</th><th>Average Distance</th></tr>
     `;
-  }
 
-  html += `
-    </table>
-    <h3>Different-Person Results</h3>
-    <table>
-      <tr>
-        <th>Comparison</th>
-        <th>Average Distance</th>
-      </tr>
-  `;
-
-  for (let i = 0; i < names.length; i++) {
-
-    for (let j = i + 1; j < names.length; j++) {
-
-      const a = names[i];
-      const b = names[j];
-
-      const avg = averageDistance(
-        people[a],
-        people[b],
-        false
-      );
-
+    for (const item of ranked) {
       html += `
         <tr>
-          <td>${a} vs ${b}</td>
-          <td>${avg.toFixed(4)}</td>
+          <td>${item.name}</td>
+          <td>${item.distance.toFixed(4)}</td>
         </tr>
       `;
     }
+
+    html += "</table>";
+
+    results.innerHTML += html;
+
+    statusBox.textContent =
+      "Test completed for Person " + person + ".";
+
+    updateButtons();
+
+  } catch (error) {
+    statusBox.textContent = "Recognition test error: " + error.message;
+  } finally {
+    busy = false;
   }
-
-  html += "</table>";
-
-  results.innerHTML = html;
-
-  status.textContent =
-    "All five people compared successfully.";
 }
 
 
 // RESET
 
 function resetTest() {
+  if (!confirm("Delete all temporary test samples and results?")) return;
 
-  for (const name of ["A", "B", "C", "D", "E"]) {
-    people[name] = [];
-  }
+  names.forEach(n => {
+    baseline[n] = [];
+    tested[n] = false;
+  });
 
   results.innerHTML = "";
+  updateButtons();
 
-  updateCount();
-
-  status.textContent =
-    "Test reset. Start with Person A.";
-
+  statusBox.textContent = "Test reset. Start with Person A.";
 }
 
-
-// START
-
+updateButtons();
 loadModels();
 
 </script>
-
 </body>
 </html>

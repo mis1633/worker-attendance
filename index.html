@@ -5,6 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Worker Attendance</title>
 
+  <script src="https://cdn.jsdelivr.net/npm/face-api.js@0.22.2/dist/face-api.min.js"></script>
+
   <style>
     body {
       font-family: Arial, sans-serif;
@@ -15,7 +17,7 @@
 
     .container {
       max-width: 420px;
-      margin: 30px auto;
+      margin: 20px auto;
       padding: 20px;
       background: white;
       border-radius: 15px;
@@ -30,7 +32,7 @@
 
     button {
       width: 100%;
-      padding: 16px;
+      padding: 15px;
       margin-top: 15px;
       border: none;
       border-radius: 8px;
@@ -41,6 +43,7 @@
 
     #status {
       margin-top: 15px;
+      font-weight: bold;
     }
   </style>
 </head>
@@ -53,28 +56,79 @@
 
     <button onclick="startCamera()">OPEN FRONT CAMERA</button>
 
-    <p id="status">Camera not started.</p>
+    <p id="status">Loading face detection library...</p>
   </div>
 
   <script>
-    async function startCamera() {
-      const status = document.getElementById("status");
-      const video = document.getElementById("camera");
+    const video = document.getElementById("camera");
+    const status = document.getElementById("status");
 
+    const MODEL_URL =
+      "https://justadudewhohacks.github.io/face-api.js/models";
+
+    let modelsReady = false;
+    let cameraStream = null;
+
+    async function loadModels() {
       try {
-        const stream = await navigator.mediaDevices.getUserMedia({
+        await faceapi.nets.tinyFaceDetector.loadFromUri(MODEL_URL);
+        modelsReady = true;
+        status.textContent = "Face detection model loaded.";
+      } catch (error) {
+        status.textContent = "Model loading failed: " + error.message;
+      }
+    }
+
+    async function startCamera() {
+      try {
+        if (!modelsReady) {
+          status.textContent = "Please wait for the model to load.";
+          return;
+        }
+
+        cameraStream = await navigator.mediaDevices.getUserMedia({
           video: { facingMode: "user" },
           audio: false
         });
 
-        video.srcObject = stream;
-        status.textContent = "Camera opened successfully.";
+        video.srcObject = cameraStream;
+
+        await video.play();
+
+        status.textContent = "Camera ready. Looking for a face...";
+
+        detectFace();
 
       } catch (error) {
-        status.textContent =
-          "Camera error: " + error.name + " - " + error.message;
+        status.textContent = "Camera error: " + error.message;
       }
     }
+
+    async function detectFace() {
+      if (!cameraStream || video.paused) return;
+
+      try {
+        const result = await faceapi.detectSingleFace(
+          video,
+          new faceapi.TinyFaceDetectorOptions()
+        );
+
+        if (result) {
+          status.textContent = "Face detected successfully!";
+        } else {
+          status.textContent = "No face detected. Look at the camera.";
+        }
+
+      } catch (error) {
+        status.textContent = "Detection error: " + error.message;
+      }
+
+      if (cameraStream) {
+        setTimeout(detectFace, 700);
+      }
+    }
+
+    loadModels();
   </script>
 </body>
 </html>

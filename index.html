@@ -78,7 +78,8 @@
       cursor: not-allowed;
     }
 
-    #message {
+    #message,
+    #connectionResult {
       margin-top: 16px;
       text-align: center;
       font-size: 14px;
@@ -101,10 +102,21 @@
     .logout {
       background: #dc2626;
     }
+
+    .test-button {
+      background: #475569;
+      font-size: 14px;
+    }
+
+    iframe {
+      display: none;
+    }
   </style>
 </head>
 
 <body>
+
+  <!-- OWNER LOGIN -->
 
   <div class="container" id="loginPage">
 
@@ -139,7 +151,23 @@
 
     <p id="message" role="status"></p>
 
+    <hr style="margin-top:25px;border:0;border-top:1px solid #e2e8f0;">
+
+    <button
+      type="button"
+      class="test-button"
+      id="connectionButton"
+      onclick="testAppsScriptConnection()"
+    >
+      TEST APPS SCRIPT CONNECTION
+    </button>
+
+    <p id="connectionResult" role="status"></p>
+
   </div>
+
+
+  <!-- OWNER DASHBOARD -->
 
   <div class="container dashboard hidden" id="dashboardPage">
 
@@ -175,38 +203,136 @@
 
   </div>
 
+
+  <!-- HIDDEN APPS SCRIPT CONNECTION -->
+
+  <iframe
+    name="appsScriptFrame"
+    id="appsScriptFrame"
+  ></iframe>
+
+  <form
+    id="connectionForm"
+    method="POST"
+    target="appsScriptFrame"
+    action="https://script.google.com/macros/s/AKfycbxTiT2fUUs7TbUYRaFFFVjF93xJaFyUQq5Xx_u8noexMOuGxX1NfMDpj272C7GZ6EEY/exec"
+  >
+
+    <input
+      type="hidden"
+      name="action"
+      value="ping"
+    >
+
+  </form>
+
+
 <script>
 
-  /*
-   * LOGIN CONNECTION WILL BE ADDED
-   * AFTER THE APPS SCRIPT CONNECTION
-   * IS FIXED AND TESTED.
-   */
+  // EXISTING LOGIN PLACEHOLDER
 
   const loginForm = document.getElementById("loginForm");
-  const loginButton = document.getElementById("loginButton");
   const message = document.getElementById("message");
 
   loginForm.addEventListener("submit", function(event) {
+
     event.preventDefault();
 
     message.style.color = "#b45309";
+
     message.textContent =
-      "Login backend connection is not configured yet. Please wait for the next integration step.";
+      "GitHub login verification will be connected after the connection test.";
+
   });
 
-  function showComingSoon(section) {
-    document.getElementById("dashboardMessage").textContent =
-      section + " will be connected in the next development phase.";
+
+  // APPS SCRIPT CONNECTION TEST
+
+  function testAppsScriptConnection() {
+
+    const result = document.getElementById("connectionResult");
+    const button = document.getElementById("connectionButton");
+
+    result.style.color = "#b45309";
+    result.textContent = "Connecting to Apps Script...";
+
+    button.disabled = true;
+
+    document.getElementById("connectionForm").submit();
+
+    setTimeout(function() {
+      if (button.disabled) {
+        button.disabled = false;
+
+        if (result.textContent === "Connecting to Apps Script...") {
+          result.textContent =
+            "No response received. Connection test needs investigation.";
+        }
+      }
+    }, 15000);
+
   }
 
+
+  // RECEIVE APPS SCRIPT RESPONSE
+
+  window.addEventListener("message", function(event) {
+
+    const frame = document.getElementById("appsScriptFrame");
+
+    if (event.source !== frame.contentWindow) {
+      return;
+    }
+
+    const data = event.data;
+
+    if (
+      data &&
+      data.type === "ATTENDANCE_BRIDGE" &&
+      data.action === "ping"
+    ) {
+
+      const result = document.getElementById("connectionResult");
+      const button = document.getElementById("connectionButton");
+
+      button.disabled = false;
+
+      if (data.success) {
+        result.style.color = "#15803d";
+      } else {
+        result.style.color = "#dc2626";
+      }
+
+      result.textContent = data.message;
+
+    }
+
+  });
+
+
+  // DASHBOARD
+
+  function showComingSoon(section) {
+
+    document.getElementById("dashboardMessage").textContent =
+      section + " will be connected in the next development phase.";
+
+  }
+
+
+  // LOGOUT
+
   function logout() {
+
     document.getElementById("dashboardPage").classList.add("hidden");
+
     document.getElementById("loginPage").classList.remove("hidden");
 
     document.getElementById("username").value = "";
     document.getElementById("password").value = "";
+
     message.textContent = "";
+
   }
 
 </script>

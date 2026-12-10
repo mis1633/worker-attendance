@@ -106,16 +106,13 @@ th, td {
   white-space: nowrap;
 }
 
-th {
-  background: #e2e8f0;
-}
+th { background: #e2e8f0; }
 
 .record-count {
   text-align: center;
   font-weight: bold;
   margin-top: 15px;
 }
-
 
 .correction-overlay {
   display: none;
@@ -137,9 +134,7 @@ th {
   box-shadow: 0 8px 30px rgba(0,0,0,.2);
 }
 
-.correction-dialog h3 {
-  margin-top: 0;
-}
+.correction-dialog h3 { margin-top: 0; }
 
 .correction-dialog label {
   display: block;
@@ -164,9 +159,28 @@ th {
 
 <div class="container">
 
+<!-- COMMON LANDING PAGE -->
+
+<div id="landingPage">
+  <h2>Worker Attendance System</h2>
+  <h3>Welcome</h3>
+
+  <button type="button" class="success"
+    onclick="openAttendancePage()">
+    Mark Worker Attendance
+  </button>
+
+  <button type="button" class="secondary"
+    onclick="openOwnerLoginPage()">
+    Owner Login
+  </button>
+</div>
+
+
 <!-- OWNER LOGIN -->
 
-<div id="loginPage">
+<div id="loginPage" style="display:none">
+
   <h2>Worker Attendance System</h2>
   <h3>Owner Login</h3>
 
@@ -181,6 +195,11 @@ th {
 
     <button type="submit" id="loginButton">Login</button>
   </form>
+
+  <button type="button" class="secondary"
+    onclick="closeOwnerLoginPage()">
+    Back
+  </button>
 
   <p id="message"></p>
 </div>
@@ -226,7 +245,7 @@ th {
   <h2>Worker Attendance</h2>
 
   <p class="note">
-    Ask the worker to look directly at the camera.
+    Stand in front of the camera and look directly at it.
     Only one face should be visible.
   </p>
 
@@ -253,7 +272,7 @@ th {
 
   <button type="button" class="secondary"
     onclick="closeAttendancePage()">
-    Back to Dashboard
+    Back
   </button>
 
 </div>
@@ -274,7 +293,6 @@ th {
   </button>
 
   <p id="recordsMessage"></p>
-
   <p id="recordsCount" class="record-count"></p>
 
   <div class="records-table-wrapper">
@@ -292,8 +310,7 @@ th {
         </tr>
       </thead>
 
-      <tbody id="recordsTableBody">
-      </tbody>
+      <tbody id="recordsTableBody"></tbody>
     </table>
   </div>
 
@@ -306,11 +323,13 @@ th {
 
 
 <!-- ATTENDANCE CORRECTION MENU -->
+
 <div id="correctionModal" class="correction-overlay">
   <div class="correction-dialog">
     <h3>Correct Attendance</h3>
 
     <label for="correctionField">What do you want to correct?</label>
+
     <select id="correctionField" onchange="updateCorrectionInput()">
       <option value="IN_Time">IN Time</option>
       <option value="OUT_Time">OUT Time</option>
@@ -327,6 +346,7 @@ th {
     <button type="button" onclick="saveAttendanceCorrection()">
       Save Correction
     </button>
+
     <button type="button" class="secondary"
       onclick="closeCorrectionModal()">
       Cancel
@@ -447,6 +467,11 @@ let faceSamples = [];
 let modelsLoaded = false;
 let attendanceBusy = false;
 
+// Where to return after attendance
+let attendanceReturnPage = "landingPage";
+
+let attendanceEventInProgress = "";
+
 const MODEL_SOURCES = [
   "https://cdn.jsdelivr.net/gh/justadudewhohacks/face-api.js@master/weights",
   "https://justadudewhohacks.github.io/face-api.js/models"
@@ -454,6 +479,27 @@ const MODEL_SOURCES = [
 
 const backendForm = document.getElementById("backendForm");
 const loginButton = document.getElementById("loginButton");
+
+
+/************************************************
+ * COMMON PAGE NAVIGATION
+ ************************************************/
+
+function openOwnerLoginPage() {
+
+  document.getElementById("landingPage").style.display = "none";
+  document.getElementById("loginPage").style.display = "block";
+
+  document.getElementById("message").textContent = "";
+
+}
+
+function closeOwnerLoginPage() {
+
+  document.getElementById("loginPage").style.display = "none";
+  document.getElementById("landingPage").style.display = "block";
+
+}
 
 
 /************************************************
@@ -496,7 +542,7 @@ document.getElementById("loginForm")
   document.getElementById("message").textContent = "Checking login...";
   loginButton.disabled = true;
 
-  sendBackendRequest("login", username, password);
+  sendBackendRequest("login", username, password, "", null);
 
   clearTimeout(loginTimeout);
 
@@ -536,6 +582,7 @@ window.addEventListener("message", function(event) {
   const action = pendingAction;
   pendingAction = "";
 
+  // OWNER LOGIN RESPONSE
   if (action === "login") {
 
     clearTimeout(loginTimeout);
@@ -545,6 +592,7 @@ window.addEventListener("message", function(event) {
 
       ownerToken = data.token;
 
+      document.getElementById("landingPage").style.display = "none";
       document.getElementById("loginPage").style.display = "none";
       document.getElementById("dashboard").style.display = "block";
 
@@ -558,6 +606,7 @@ window.addEventListener("message", function(event) {
   }
 
 
+  // WORKER REGISTRATION RESPONSE
   if (action === "registerWorker") {
 
     const button = document.getElementById("registerButton");
@@ -583,6 +632,7 @@ window.addEventListener("message", function(event) {
   }
 
 
+  // FACE ATTENDANCE RESPONSE
   if (action === "faceAttendance") {
 
     attendanceBusy = false;
@@ -595,12 +645,12 @@ window.addEventListener("message", function(event) {
 
     if (data.success) {
 
-      const attendance = data.attendance || {};
+      const eventType = attendanceEventInProgress;
 
       document.getElementById("attendanceMessage").textContent =
-        data.message +
-        " | Worker ID: " + data.workerId +
-        " | Server time: " + (attendance.serverTime || "Not available");
+        eventType === "IN"
+          ? "Your IN attendance recorded successfully."
+          : "Your OUT attendance recorded successfully.";
 
     } else {
 
@@ -609,13 +659,12 @@ window.addEventListener("message", function(event) {
 
     }
 
+    attendanceEventInProgress = "";
+
   }
 
 
-  /************************************************
-   * ATTENDANCE RECORDS RESPONSE
-   ************************************************/
-
+  // ATTENDANCE RECORDS RESPONSE
   if (action === "getAttendanceRecords") {
 
     const button = document.getElementById("loadRecordsButton");
@@ -642,16 +691,22 @@ window.addEventListener("message", function(event) {
 
   }
 
+
+  // ATTENDANCE CORRECTION RESPONSE
   if (action === "correctAttendance") {
 
     if (data.success) {
+
       document.getElementById("recordsMessage").textContent =
         data.message || "Attendance corrected successfully.";
 
       loadAttendanceRecords();
+
     } else {
+
       document.getElementById("recordsMessage").textContent =
         data.message || "Attendance correction failed.";
+
     }
 
   }
@@ -672,6 +727,11 @@ function showMessage(section) {
 
 
 function openWorkerPage() {
+
+  if (!ownerToken) {
+    alert("Please login again.");
+    return;
+  }
 
   document.getElementById("dashboard").style.display = "none";
   document.getElementById("workerPage").style.display = "block";
@@ -895,18 +955,26 @@ function stopCamera() {
 
 function openAttendancePage() {
 
-  if (!ownerToken) {
-    alert("Please login again.");
-    return;
-  }
+  // Remember where the user should return.
+  attendanceReturnPage = ownerToken
+    ? "dashboard"
+    : "landingPage";
 
+  // Hide other pages.
+  document.getElementById("landingPage").style.display = "none";
+  document.getElementById("loginPage").style.display = "none";
   document.getElementById("dashboard").style.display = "none";
+  document.getElementById("workerPage").style.display = "none";
+  document.getElementById("recordsPage").style.display = "none";
+
   document.getElementById("attendancePage").style.display = "block";
 
   document.getElementById("attendanceMessage").textContent = "";
 
   document.getElementById("markInButton").disabled = true;
   document.getElementById("markOutButton").disabled = true;
+
+  document.getElementById("startAttendanceCamera").disabled = false;
 
 }
 
@@ -939,7 +1007,7 @@ async function startAttendanceCamera() {
     document.getElementById("markOutButton").disabled = false;
 
     document.getElementById("attendanceMessage").textContent =
-      "Camera ready. Ask the worker to look at the camera.";
+      "Camera ready. Look at the camera and select IN or OUT.";
 
   } catch (error) {
 
@@ -982,14 +1050,7 @@ function stopAttendanceCamera() {
 
 async function markFaceAttendance(eventType) {
 
-  if (!ownerToken) {
-
-    document.getElementById("attendanceMessage").textContent =
-      "Please login again.";
-
-    return;
-
-  }
+  // No owner login required for worker attendance.
 
   if (!attendanceStream) {
 
@@ -1003,6 +1064,7 @@ async function markFaceAttendance(eventType) {
   if (attendanceBusy || pendingAction) return;
 
   attendanceBusy = true;
+  attendanceEventInProgress = eventType;
 
   document.getElementById("markInButton").disabled = true;
   document.getElementById("markOutButton").disabled = true;
@@ -1033,13 +1095,14 @@ async function markFaceAttendance(eventType) {
     const descriptor = Array.from(detections[0].descriptor);
 
     document.getElementById("attendanceMessage").textContent =
-      "Checking worker identity and recording attendance...";
+      "Checking face and recording attendance...";
 
+    // Worker attendance is submitted without owner token.
     sendBackendRequest(
       "faceAttendance",
       "",
       "",
-      ownerToken,
+      "",
       {
         descriptor: descriptor,
         eventType: eventType
@@ -1049,9 +1112,13 @@ async function markFaceAttendance(eventType) {
   } catch (error) {
 
     attendanceBusy = false;
+    attendanceEventInProgress = "";
 
-    document.getElementById("markInButton").disabled = false;
-    document.getElementById("markOutButton").disabled = false;
+    document.getElementById("markInButton").disabled =
+      !attendanceStream;
+
+    document.getElementById("markOutButton").disabled =
+      !attendanceStream;
 
     document.getElementById("attendanceMessage").textContent =
       error.message || "Face scanning failed.";
@@ -1070,9 +1137,20 @@ function closeAttendancePage() {
   stopAttendanceCamera();
 
   document.getElementById("attendancePage").style.display = "none";
-  document.getElementById("dashboard").style.display = "block";
+
+  // Return to owner dashboard or common landing page.
+  if (attendanceReturnPage === "dashboard" && ownerToken) {
+
+    document.getElementById("dashboard").style.display = "block";
+
+  } else {
+
+    document.getElementById("landingPage").style.display = "block";
+
+  }
 
   attendanceBusy = false;
+  attendanceEventInProgress = "";
 
 }
 
@@ -1220,9 +1298,7 @@ function displayAttendanceRecords(records) {
     values.forEach(value => {
 
       const cell = document.createElement("td");
-
       cell.textContent = String(value);
-
       row.appendChild(cell);
 
     });
@@ -1235,6 +1311,7 @@ function displayAttendanceRecords(records) {
     editButton.style.width = "auto";
     editButton.style.padding = "7px 12px";
     editButton.style.margin = "0";
+
     editButton.onclick = function() {
       correctAttendanceRecord(record);
     };
@@ -1256,6 +1333,7 @@ function displayAttendanceRecords(records) {
 let attendanceRecordBeingCorrected = null;
 
 function correctAttendanceRecord(record) {
+
   if (!ownerToken) {
     alert("Please login again.");
     return;
@@ -1270,60 +1348,109 @@ function correctAttendanceRecord(record) {
 
   document.getElementById("correctionField").value = "IN_Time";
   document.getElementById("correctionValue").type = "datetime-local";
+
   document.getElementById("correctionValue").value =
     toDateTimeLocal(record.inTime);
+
   document.getElementById("correctionReason").value = "";
+
   document.getElementById("correctionModal").style.display = "flex";
+
 }
+
 
 function toDateTimeLocal(value) {
+
   if (!value) return "";
+
   const date = new Date(value);
+
   if (isNaN(date.getTime())) return "";
-  const local = new Date(date.getTime() - date.getTimezoneOffset() * 60000);
+
+  const local = new Date(
+    date.getTime() - date.getTimezoneOffset() * 60000
+  );
+
   return local.toISOString().slice(0, 16);
+
 }
 
+
 function updateCorrectionInput() {
+
   const field = document.getElementById("correctionField").value;
   const input = document.getElementById("correctionValue");
+
   input.value = "";
 
   if (field === "Break_Minutes") {
+
     input.type = "number";
     input.min = "0";
     input.max = "600";
     input.step = "1";
     input.placeholder = "Enter minutes (0 to 600)";
+
   } else {
+
     input.type = "datetime-local";
     input.removeAttribute("min");
     input.removeAttribute("max");
     input.removeAttribute("step");
+
   }
 
   if (!attendanceRecordBeingCorrected) return;
 
   if (field === "IN_Time") {
-    input.value = toDateTimeLocal(attendanceRecordBeingCorrected.inTime);
+
+    input.value =
+      toDateTimeLocal(attendanceRecordBeingCorrected.inTime);
+
   } else if (field === "OUT_Time") {
-    input.value = toDateTimeLocal(attendanceRecordBeingCorrected.outTime);
+
+    input.value =
+      toDateTimeLocal(attendanceRecordBeingCorrected.outTime);
+
   } else {
-    input.value = attendanceRecordBeingCorrected.breakMinutes ?? 0;
+
+    input.value =
+      attendanceRecordBeingCorrected.breakMinutes ?? 0;
+
   }
+
 }
+
 
 function closeCorrectionModal() {
+
   document.getElementById("correctionModal").style.display = "none";
   attendanceRecordBeingCorrected = null;
+
 }
 
+
 function saveAttendanceCorrection() {
+
+  if (!ownerToken) {
+    alert("Please login again.");
+    return;
+  }
+
   if (!attendanceRecordBeingCorrected) return;
 
+  if (pendingAction) {
+    alert("Please wait for the previous request.");
+    return;
+  }
+
   const field = document.getElementById("correctionField").value;
-  const inputValue = document.getElementById("correctionValue").value.trim();
-  const reason = document.getElementById("correctionReason").value.trim();
+
+  const inputValue =
+    document.getElementById("correctionValue").value.trim();
+
+  const reason =
+    document.getElementById("correctionReason").value.trim();
 
   if (!inputValue) {
     alert("Please enter the corrected value.");
@@ -1338,24 +1465,33 @@ function saveAttendanceCorrection() {
   let newValue = inputValue;
 
   if (field === "Break_Minutes") {
+
     const minutes = Number(inputValue);
+
     if (!Number.isInteger(minutes) || minutes < 0 || minutes > 600) {
       alert("Break minutes must be a whole number from 0 to 600.");
       return;
     }
+
     newValue = minutes;
+
   } else {
+
     const date = new Date(inputValue);
+
     if (isNaN(date.getTime())) {
       alert("Please enter a valid date and time.");
       return;
     }
+
     newValue = date.toISOString();
+
   }
 
   if (!confirm("Submit this attendance correction?")) return;
 
   const record = attendanceRecordBeingCorrected;
+
   closeCorrectionModal();
 
   document.getElementById("recordsMessage").textContent =
@@ -1373,6 +1509,7 @@ function saveAttendanceCorrection() {
       reason: reason
     }
   );
+
 }
 
 
@@ -1384,21 +1521,23 @@ function formatRecordTime(value) {
 
   if (!value) return "-";
 
-  // If the backend sends an ISO date/time string,
-  // display its time portion.
   const text = String(value);
 
   if (text.includes("T")) {
+
     const date = new Date(text);
 
     if (!isNaN(date.getTime())) {
+
       return date.toLocaleTimeString("en-IN", {
         timeZone: "Asia/Kolkata",
         hour: "2-digit",
         minute: "2-digit",
         hour12: true
       });
+
     }
+
   }
 
   return text;
@@ -1445,6 +1584,12 @@ document.getElementById("workerForm")
 
     return;
 
+  }
+
+  if (pendingAction) {
+    document.getElementById("workerMessage").textContent =
+      "Please wait for the previous request.";
+    return;
   }
 
   const workerData = {
@@ -1499,13 +1644,15 @@ function logout() {
   ownerToken = "";
   pendingAction = "";
   attendanceBusy = false;
+  attendanceEventInProgress = "";
 
   document.getElementById("dashboard").style.display = "none";
   document.getElementById("workerPage").style.display = "none";
   document.getElementById("attendancePage").style.display = "none";
   document.getElementById("recordsPage").style.display = "none";
+  document.getElementById("loginPage").style.display = "none";
 
-  document.getElementById("loginPage").style.display = "block";
+  document.getElementById("landingPage").style.display = "block";
 
   document.getElementById("username").value = "";
   document.getElementById("password").value = "";
@@ -1515,6 +1662,10 @@ function logout() {
   document.getElementById("workerMessage").textContent = "";
   document.getElementById("attendanceMessage").textContent = "";
   document.getElementById("recordsMessage").textContent = "";
+
+  document.getElementById("recordsCount").textContent = "";
+
+  clearTimeout(loginTimeout);
 
 }
 

@@ -136,6 +136,42 @@ video {
 </div>
 
 
+<!-- WORKER ATTENDANCE -->
+
+<div id="attendancePage" class="hidden">
+
+  <h2>Worker Attendance</h2>
+
+  <p class="note">
+    Ask the worker to look directly at the camera.
+  </p>
+
+  <video id="attendanceCamera" autoplay muted playsinline></video>
+
+  <button type="button" id="startAttendanceCamera"
+    onclick="startAttendanceCamera()">
+    Start Attendance Camera
+  </button>
+
+  <button type="button" id="markInButton"
+    class="success" onclick="markFaceAttendance('IN')" disabled>
+    Mark IN
+  </button>
+
+  <button type="button" id="markOutButton"
+    onclick="markFaceAttendance('OUT')" disabled>
+    Mark OUT
+  </button>
+
+  <p id="attendanceMessage"></p>
+
+  <button type="button" class="secondary"
+    onclick="closeAttendancePage()">
+    Back to Dashboard
+  </button>
+
+</div>
+
 <!-- WORKER MANAGEMENT -->
 
 <div id="workerPage">

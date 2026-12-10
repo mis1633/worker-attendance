@@ -2,374 +2,654 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Worker Attendance System</title>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Worker Attendance System</title>
 
-  <style>
-    * {
-      box-sizing: border-box;
-    }
+<script src="https://cdn.jsdelivr.net/npm/face-api.js@0.22.2/dist/face-api.min.js"></script>
 
-    body {
-      margin: 0;
-      padding: 20px;
-      font-family: Arial, sans-serif;
-      background: #f1f5f9;
-      color: #1e293b;
-    }
+<style>
+* { box-sizing: border-box; }
 
-    .container {
-      max-width: 500px;
-      margin: 40px auto;
-      padding: 25px;
-      background: white;
-      border-radius: 12px;
-      box-shadow: 0 3px 15px rgba(0,0,0,.08);
-    }
+body {
+  margin: 0;
+  padding: 15px;
+  font-family: Arial, sans-serif;
+  background: #f1f5f9;
+  color: #1e293b;
+}
 
-    h2, h3 {
-      text-align: center;
-    }
+.container {
+  max-width: 550px;
+  margin: 25px auto;
+  padding: 22px;
+  background: white;
+  border-radius: 12px;
+  box-shadow: 0 3px 15px rgba(0,0,0,.08);
+}
 
-    input {
-      width: 100%;
-      padding: 12px;
-      margin: 8px 0 15px;
-      border: 1px solid #cbd5e1;
-      border-radius: 6px;
-      font-size: 16px;
-    }
+h2, h3 { text-align: center; }
 
-    button {
-      width: 100%;
-      padding: 13px;
-      margin: 7px 0;
-      border: none;
-      border-radius: 6px;
-      background: #2563eb;
-      color: white;
-      font-size: 15px;
-      cursor: pointer;
-    }
+input {
+  width: 100%;
+  padding: 12px;
+  margin: 8px 0 15px;
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+  font-size: 16px;
+}
 
-    button:disabled {
-      opacity: .6;
-      cursor: wait;
-    }
+button {
+  width: 100%;
+  padding: 13px;
+  margin: 7px 0;
+  border: none;
+  border-radius: 6px;
+  background: #2563eb;
+  color: white;
+  font-size: 15px;
+  cursor: pointer;
+}
 
-    .secondary {
-      background: #475569;
-    }
+button:disabled {
+  opacity: .5;
+  cursor: not-allowed;
+}
 
-    #dashboard {
-      display: none;
-    }
+.secondary { background: #475569; }
+.success { background: #15803d; }
 
-    #message {
-      text-align: center;
-      margin-top: 15px;
-      overflow-wrap: anywhere;
-    }
+.hidden { display: none !important; }
 
-    #dashboardMessage {
-      text-align: center;
-      margin-top: 15px;
-    }
+#dashboard, #workerPage { display: none; }
 
-    .note {
-      color: #64748b;
-      font-size: 13px;
-      text-align: center;
-    }
-  </style>
+#message, #dashboardMessage, #workerMessage {
+  text-align: center;
+  margin-top: 14px;
+  overflow-wrap: anywhere;
+}
+
+video {
+  width: 100%;
+  max-height: 350px;
+  background: #111827;
+  border-radius: 8px;
+  margin-top: 10px;
+}
+
+.note {
+  color: #64748b;
+  font-size: 13px;
+  text-align: center;
+}
+</style>
 </head>
 
 <body>
 
 <div class="container">
 
-  <!-- OWNER LOGIN -->
-  <div id="loginPage">
+<!-- OWNER LOGIN -->
 
-    <h2>Worker Attendance System</h2>
-    <h3>Owner Login</h3>
+<div id="loginPage">
+  <h2>Worker Attendance System</h2>
+  <h3>Owner Login</h3>
 
-    <form id="loginForm">
+  <form id="loginForm">
+    <label>Username</label>
+    <input type="text" id="username"
+      placeholder="Enter username" required>
 
-      <label for="username">Username</label>
-      <input
-        type="text"
-        id="username"
-        placeholder="Enter username"
-        autocomplete="username"
-        required
-      >
+    <label>Password</label>
+    <input type="password" id="password"
+      placeholder="Enter password" required>
 
-      <label for="password">Password</label>
-      <input
-        type="password"
-        id="password"
-        placeholder="Enter password"
-        autocomplete="current-password"
-        required
-      >
+    <button type="submit" id="loginButton">Login</button>
+  </form>
 
-      <button type="submit" id="loginButton">
-        Login
-      </button>
+  <p id="message"></p>
+</div>
 
-    </form>
 
-    <p id="message"></p>
+<!-- OWNER DASHBOARD -->
 
-  </div>
+<div id="dashboard">
+  <h2>Owner Dashboard</h2>
 
-  <!-- OWNER DASHBOARD -->
-  <div id="dashboard">
+  <button onclick="openWorkerPage()">Worker Management</button>
 
-    <h2>Owner Dashboard</h2>
+  <button onclick="showMessage('Attendance Records')">
+    Attendance Records
+  </button>
 
-    <button onclick="showMessage('Worker Management')">
-      Worker Management
+  <button onclick="showMessage('Verification Review')">
+    Verification Review
+  </button>
+
+  <button onclick="showMessage('Attendance Correction')">
+    Attendance Correction
+  </button>
+
+  <button class="secondary" onclick="logout()">Logout</button>
+
+  <p id="dashboardMessage"></p>
+</div>
+
+
+<!-- WORKER MANAGEMENT -->
+
+<div id="workerPage">
+
+  <h2>Worker Management</h2>
+  <h3>Add New Worker</h3>
+
+  <form id="workerForm">
+
+    <label>Worker Name</label>
+    <input id="workerName" type="text"
+      placeholder="Enter worker name" required>
+
+    <label>Mobile Number</label>
+    <input id="workerMobile" type="tel"
+      placeholder="Enter mobile number" required>
+
+    <label>Daily Wage (₹)</label>
+    <input id="workerWage" type="number"
+      min="1" step="0.01"
+      placeholder="Enter daily wage" required>
+
+    <label>Joining Date</label>
+    <input id="joiningDate" type="date" required>
+
+    <label>Contractor ID (optional)</label>
+    <input id="contractorId" type="text"
+      placeholder="Enter Contractor ID">
+
+    <label>Shift ID (optional)</label>
+    <input id="shiftId" type="text"
+      placeholder="Enter Shift ID">
+
+    <hr>
+
+    <h3>Face Registration</h3>
+
+    <p class="note">
+      Capture five face samples of this worker.
+      Keep only one face visible in the camera.
+    </p>
+
+    <video id="camera" autoplay muted playsinline></video>
+
+    <button type="button" id="startCameraButton"
+      onclick="startCamera()">
+      Start Camera
     </button>
 
-    <button onclick="showMessage('Face Registration')">
-      Face Registration
+    <button type="button" id="captureButton"
+      onclick="captureFace()" disabled>
+      Capture Face Sample
     </button>
 
-    <button onclick="showMessage('Attendance Records')">
-      Attendance Records
+    <p id="sampleCount">Samples captured: 0 / 5</p>
+
+    <button type="button" class="secondary"
+      onclick="resetSamples()">
+      Reset Face Samples
     </button>
 
-    <button onclick="showMessage('Verification Review')">
-      Verification Review
+    <button type="submit" id="registerButton" disabled>
+      Register Worker
     </button>
 
-    <button onclick="showMessage('Attendance Correction')">
-      Attendance Correction
-    </button>
+  </form>
 
-    <button class="secondary" onclick="logout()">
-      Logout
-    </button>
+  <button class="secondary" onclick="closeWorkerPage()">
+    Back to Dashboard
+  </button>
 
-    <p id="dashboardMessage"></p>
-
-  </div>
+  <p id="workerMessage"></p>
 
 </div>
 
-<!-- HIDDEN APPS SCRIPT IFRAME -->
-<iframe
-  name="appsScriptFrame"
-  id="appsScriptFrame"
-  style="display:none">
+</div>
+
+
+<!-- HIDDEN APPS SCRIPT CONNECTION -->
+
+<iframe name="appsScriptFrame"
+  id="appsScriptFrame" style="display:none">
 </iframe>
 
-<!-- APPS SCRIPT BACKEND FORM -->
-<form
-  id="backendForm"
+<form id="backendForm"
   method="POST"
   target="appsScriptFrame"
   action="https://script.google.com/macros/s/AKfycbyulB9ILFcYZcXiOa4vobtGfzYVkIRHllpmSsuYrm8vr832i8LffJp66KQzwlE9g4RS/exec"
   style="display:none">
 
-  <input
-    type="hidden"
-    name="action"
-    id="backendAction"
-  >
-
-  <input
-    type="hidden"
-    name="username"
-    id="backendUsername"
-  >
-
-  <input
-    type="hidden"
-    name="password"
-    id="backendPassword"
-  >
+  <input type="hidden" name="action" id="backendAction">
+  <input type="hidden" name="username" id="backendUsername">
+  <input type="hidden" name="password" id="backendPassword">
+  <input type="hidden" name="token" id="backendToken">
+  <input type="hidden" name="payload" id="backendPayload">
 
 </form>
 
+
 <script>
 
-  let ownerToken = "";
-  let pendingAction = "";
-  let loginTimeout = null;
+let ownerToken = "";
+let pendingAction = "";
+let loginTimeout = null;
 
-  const backendForm =
-    document.getElementById("backendForm");
+let cameraStream = null;
+let faceSamples = [];
+let modelsLoaded = false;
 
-  const message =
-    document.getElementById("message");
+const MODEL_SOURCES = [
+  "https://cdn.jsdelivr.net/gh/justadudewhohacks/face-api.js@master/weights",
+  "https://justadudewhohacks.github.io/face-api.js/models"
+];
 
-  const loginButton =
-    document.getElementById("loginButton");
-
-
-  /************************************************
-   * SEND REQUEST TO APPS SCRIPT
-   ************************************************/
-
-  function sendBackendRequest(action, username, password) {
-
-    pendingAction = action;
-
-    document.getElementById("backendAction").value = action;
-
-    document.getElementById("backendUsername").value =
-      username || "";
-
-    document.getElementById("backendPassword").value =
-      password || "";
-
-    backendForm.submit();
-  }
+const backendForm = document.getElementById("backendForm");
+const loginButton = document.getElementById("loginButton");
 
 
-  /************************************************
-   * OWNER LOGIN
-   ************************************************/
+/************************************************
+ * SEND BACKEND REQUEST
+ ************************************************/
 
-  document
-    .getElementById("loginForm")
-    .addEventListener("submit", function(event) {
+function sendBackendRequest(action, username, password, token, payload) {
 
-      event.preventDefault();
+  pendingAction = action;
 
-      const username =
-        document.getElementById("username").value.trim();
+  document.getElementById("backendAction").value = action;
+  document.getElementById("backendUsername").value = username || "";
+  document.getElementById("backendPassword").value = password || "";
+  document.getElementById("backendToken").value = token || "";
+  document.getElementById("backendPayload").value =
+    payload ? JSON.stringify(payload) : "";
 
-      const password =
-        document.getElementById("password").value;
-
-      if (!username || !password) {
-        message.textContent =
-          "Enter username and password.";
-
-        return;
-      }
-
-      message.textContent = "Checking login...";
-
-      loginButton.disabled = true;
-
-      sendBackendRequest(
-        "login",
-        username,
-        password
-      );
-
-      clearTimeout(loginTimeout);
-
-      loginTimeout = setTimeout(function() {
-
-        if (pendingAction === "login") {
-
-          pendingAction = "";
-
-          loginButton.disabled = false;
-
-          message.textContent =
-            "No response received. Please try again.";
-
-        }
-
-      }, 20000);
-
-    });
+  backendForm.submit();
+}
 
 
-  /************************************************
-   * RECEIVE APPS SCRIPT RESPONSE
-   ************************************************/
+/************************************************
+ * OWNER LOGIN
+ ************************************************/
 
-  window.addEventListener("message", function(event) {
+document.getElementById("loginForm")
+.addEventListener("submit", function(event) {
 
-    const isGoogleOrigin =
-      event.origin === "https://script.google.com" ||
-      event.origin.endsWith(".googleusercontent.com");
+  event.preventDefault();
 
-    if (!isGoogleOrigin) {
-      return;
+  const username = document.getElementById("username").value.trim();
+  const password = document.getElementById("password").value;
+
+  document.getElementById("message").textContent = "Checking login...";
+  loginButton.disabled = true;
+
+  sendBackendRequest("login", username, password);
+
+  clearTimeout(loginTimeout);
+
+  loginTimeout = setTimeout(function() {
+    if (pendingAction === "login") {
+      pendingAction = "";
+      loginButton.disabled = false;
+      document.getElementById("message").textContent =
+        "No response received. Please try again.";
     }
+  }, 20000);
 
-    const data = event.data;
+});
 
-    if (!data || data.action !== "login") {
-      return;
-    }
 
-    if (pendingAction !== "login") {
-      return;
-    }
+/************************************************
+ * RECEIVE BACKEND RESPONSE
+ ************************************************/
+
+window.addEventListener("message", function(event) {
+
+  const isGoogleOrigin =
+    event.origin === "https://script.google.com" ||
+    event.origin.endsWith(".googleusercontent.com");
+
+  if (!isGoogleOrigin) return;
+
+  const data = event.data;
+
+  if (!data || data.action !== pendingAction) return;
+
+  const action = pendingAction;
+  pendingAction = "";
+
+  if (action === "login") {
 
     clearTimeout(loginTimeout);
-
-    pendingAction = "";
-
     loginButton.disabled = false;
 
     if (data.success && data.token) {
 
       ownerToken = data.token;
 
-      document.getElementById("loginPage").style.display =
-        "none";
+      document.getElementById("loginPage").style.display = "none";
+      document.getElementById("dashboard").style.display = "block";
 
-      document.getElementById("dashboard").style.display =
-        "block";
+    } else {
+      document.getElementById("message").textContent =
+        data.message || "Invalid username or password.";
+    }
+
+  }
+
+  if (action === "registerWorker") {
+
+    const button = document.getElementById("registerButton");
+    button.disabled = false;
+    button.textContent = "Register Worker";
+
+    if (data.success) {
+
+      document.getElementById("workerMessage").textContent =
+        data.message + " Worker ID: " + data.workerId;
+
+      document.getElementById("workerForm").reset();
+      resetSamples();
 
     } else {
 
-      message.textContent =
-        data.message || "Invalid username or password.";
+      document.getElementById("workerMessage").textContent =
+        data.message || "Worker registration failed.";
 
     }
 
-  });
+  }
+
+});
 
 
-  /************************************************
-   * DASHBOARD PLACEHOLDER
-   ************************************************/
+/************************************************
+ * DASHBOARD
+ ************************************************/
 
-  function showMessage(section) {
+function showMessage(section) {
+  document.getElementById("dashboardMessage").textContent =
+    section + " will be connected in the next development steps.";
+}
 
-    document.getElementById("dashboardMessage").textContent =
-      section + " will be connected in the next development steps.";
+function openWorkerPage() {
+  document.getElementById("dashboard").style.display = "none";
+  document.getElementById("workerPage").style.display = "block";
+  document.getElementById("dashboardMessage").textContent = "";
+}
+
+function closeWorkerPage() {
+  stopCamera();
+  document.getElementById("workerPage").style.display = "none";
+  document.getElementById("dashboard").style.display = "block";
+}
+
+
+/************************************************
+ * LOAD FACE RECOGNITION MODELS
+ ************************************************/
+
+async function loadFaceModels() {
+
+  if (modelsLoaded) return;
+
+  document.getElementById("workerMessage").textContent =
+    "Loading face recognition models...";
+
+  let loaded = false;
+
+  for (const source of MODEL_SOURCES) {
+
+    try {
+
+      await faceapi.nets.tinyFaceDetector.loadFromUri(source);
+      await faceapi.nets.faceLandmark68Net.loadFromUri(source);
+      await faceapi.nets.faceRecognitionNet.loadFromUri(source);
+
+      loaded = true;
+      break;
+
+    } catch (error) {
+      console.log("Model source failed:", source);
+    }
 
   }
 
+  if (!loaded) {
+    throw new Error("Could not load face recognition models. Check internet connection.");
+  }
 
-  /************************************************
-   * LOGOUT
-   ************************************************/
+  modelsLoaded = true;
 
-  function logout() {
+  document.getElementById("workerMessage").textContent =
+    "Face recognition models loaded.";
 
-    ownerToken = "";
+}
 
-    document.getElementById("dashboard").style.display =
-      "none";
 
-    document.getElementById("loginPage").style.display =
-      "block";
+/************************************************
+ * START CAMERA
+ ************************************************/
 
-    document.getElementById("username").value = "";
+async function startCamera() {
 
-    document.getElementById("password").value = "";
+  const button = document.getElementById("startCameraButton");
+  button.disabled = true;
 
-    message.textContent = "";
+  try {
 
-    document.getElementById("dashboardMessage").textContent =
-      "";
+    await loadFaceModels();
+
+    cameraStream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: "user" },
+      audio: false
+    });
+
+    const video = document.getElementById("camera");
+    video.srcObject = cameraStream;
+
+    await video.play();
+
+    document.getElementById("captureButton").disabled = false;
+
+    document.getElementById("workerMessage").textContent =
+      "Camera ready. Capture five samples.";
+
+  } catch (error) {
+
+    document.getElementById("workerMessage").textContent =
+      error.message || "Camera could not start.";
+
+    button.disabled = false;
 
   }
+
+}
+
+
+/************************************************
+ * CAPTURE ONE FACE SAMPLE
+ ************************************************/
+
+async function captureFace() {
+
+  const video = document.getElementById("camera");
+  const button = document.getElementById("captureButton");
+
+  if (faceSamples.length >= 5) return;
+
+  button.disabled = true;
+
+  try {
+
+    const detections = await faceapi
+      .detectAllFaces(
+        video,
+        new faceapi.TinyFaceDetectorOptions()
+      )
+      .withFaceLandmarks()
+      .withFaceDescriptors();
+
+    if (detections.length === 0) {
+      throw new Error("No face detected. Look at the camera.");
+    }
+
+    if (detections.length > 1) {
+      throw new Error("Multiple faces detected. Keep only one person in view.");
+    }
+
+    faceSamples.push(Array.from(detections[0].descriptor));
+
+    document.getElementById("sampleCount").textContent =
+      "Samples captured: " + faceSamples.length + " / 5";
+
+    if (faceSamples.length === 5) {
+
+      document.getElementById("workerMessage").textContent =
+        "Five samples captured. You can now register the worker.";
+
+      document.getElementById("registerButton").disabled = false;
+
+    } else {
+
+      document.getElementById("workerMessage").textContent =
+        "Sample " + faceSamples.length + " captured. Adjust the face position and capture the next sample.";
+
+    }
+
+  } catch (error) {
+
+    document.getElementById("workerMessage").textContent =
+      error.message || "Face capture failed.";
+
+  } finally {
+
+    button.disabled = faceSamples.length >= 5;
+
+  }
+
+}
+
+
+/************************************************
+ * RESET FACE SAMPLES
+ ************************************************/
+
+function resetSamples() {
+
+  faceSamples = [];
+
+  document.getElementById("sampleCount").textContent =
+    "Samples captured: 0 / 5";
+
+  document.getElementById("captureButton").disabled =
+    !cameraStream;
+
+  document.getElementById("registerButton").disabled = true;
+
+}
+
+
+/************************************************
+ * STOP CAMERA
+ ************************************************/
+
+function stopCamera() {
+
+  if (cameraStream) {
+    cameraStream.getTracks().forEach(track => track.stop());
+    cameraStream = null;
+  }
+
+  document.getElementById("camera").srcObject = null;
+  document.getElementById("captureButton").disabled = true;
+  document.getElementById("startCameraButton").disabled = false;
+
+}
+
+
+/************************************************
+ * REGISTER WORKER
+ ************************************************/
+
+document.getElementById("workerForm")
+.addEventListener("submit", function(event) {
+
+  event.preventDefault();
+
+  if (!ownerToken) {
+    document.getElementById("workerMessage").textContent =
+      "Please login again.";
+    return;
+  }
+
+  if (faceSamples.length !== 5) {
+    document.getElementById("workerMessage").textContent =
+      "Capture all five face samples before registration.";
+    return;
+  }
+
+  const workerData = {
+    Worker_Name: document.getElementById("workerName").value.trim(),
+    Mobile_Number: document.getElementById("workerMobile").value.trim(),
+    Daily_Wage: document.getElementById("workerWage").value,
+    Joining_Date: document.getElementById("joiningDate").value,
+    Contractor_ID: document.getElementById("contractorId").value.trim(),
+    Shift_ID: document.getElementById("shiftId").value.trim()
+  };
+
+  const payload = {
+    workerData: workerData,
+    faceSamples: faceSamples
+  };
+
+  const button = document.getElementById("registerButton");
+
+  button.disabled = true;
+  button.textContent = "Registering...";
+
+  document.getElementById("workerMessage").textContent =
+    "Saving worker and face templates...";
+
+  sendBackendRequest(
+    "registerWorker",
+    "",
+    "",
+    ownerToken,
+    payload
+  );
+
+});
+
+
+/************************************************
+ * LOGOUT
+ ************************************************/
+
+function logout() {
+
+  stopCamera();
+
+  ownerToken = "";
+  pendingAction = "";
+
+  document.getElementById("dashboard").style.display = "none";
+  document.getElementById("workerPage").style.display = "none";
+  document.getElementById("loginPage").style.display = "block";
+
+  document.getElementById("username").value = "";
+  document.getElementById("password").value = "";
+
+  document.getElementById("message").textContent = "";
+  document.getElementById("dashboardMessage").textContent = "";
+  document.getElementById("workerMessage").textContent = "";
+
+}
 
 </script>
 

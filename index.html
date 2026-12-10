@@ -1,278 +1,214 @@
 
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
+  <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Worker Face Registration</title>
-
-  <script src="https://cdn.jsdelivr.net/npm/face-api.js@0.22.2/dist/face-api.min.js"></script>
+  <title>Worker Attendance System</title>
 
   <style>
+    * {
+      box-sizing: border-box;
+    }
+
     body {
+      margin: 0;
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
       font-family: Arial, sans-serif;
       background: #f1f5f9;
-      padding: 12px;
     }
 
     .container {
-      max-width: 450px;
-      margin: auto;
-      padding: 18px;
+      width: 100%;
+      max-width: 400px;
+      padding: 28px;
       background: white;
       border-radius: 15px;
+      box-shadow: 0 5px 25px rgba(0,0,0,.08);
     }
 
-    input, button {
-      width: 100%;
-      box-sizing: border-box;
-      padding: 13px;
-      margin-top: 10px;
-      border-radius: 8px;
-      font-size: 15px;
+    h1 {
+      margin-top: 0;
+      text-align: center;
+      font-size: 25px;
+      color: #1e293b;
+    }
+
+    .subtitle {
+      text-align: center;
+      color: #64748b;
+      margin-bottom: 25px;
+    }
+
+    label {
+      display: block;
+      margin-top: 16px;
+      font-weight: bold;
+      color: #334155;
     }
 
     input {
+      width: 100%;
+      padding: 13px;
+      margin-top: 7px;
       border: 1px solid #cbd5e1;
+      border-radius: 8px;
+      font-size: 16px;
     }
 
     button {
+      width: 100%;
+      padding: 14px;
+      margin-top: 22px;
       border: none;
+      border-radius: 8px;
       background: #2563eb;
       color: white;
+      font-size: 16px;
+      font-weight: bold;
+      cursor: pointer;
     }
 
     button:disabled {
       background: #94a3b8;
+      cursor: not-allowed;
     }
 
-    video {
-      width: 100%;
-      margin-top: 12px;
-      border-radius: 12px;
-      background: black;
-      transform: scaleX(-1);
-    }
-
-    #status {
-      font-weight: bold;
+    #message {
+      margin-top: 16px;
+      text-align: center;
+      font-size: 14px;
       overflow-wrap: anywhere;
+    }
+
+    .hidden {
+      display: none;
+    }
+
+    .dashboard {
+      width: 100%;
+      max-width: 650px;
+    }
+
+    .dashboard button {
+      margin-top: 12px;
+    }
+
+    .logout {
+      background: #dc2626;
     }
   </style>
 </head>
 
 <body>
-<div class="container">
 
-  <h2>Worker Face Registration</h2>
+  <div class="container" id="loginPage">
 
-  <label>Worker ID</label>
-  <input id="workerId" placeholder="Enter Worker ID">
+    <h1>Worker Attendance</h1>
+    <p class="subtitle">Owner Login</p>
 
-  <label>Worker Name</label>
-  <input id="workerName" placeholder="Enter Worker Name">
+    <form id="loginForm">
 
-  <label>Mobile Number</label>
-  <input id="mobile" type="tel" maxlength="10"
-         placeholder="Enter 10-digit mobile number">
+      <label for="username">Username</label>
+      <input
+        id="username"
+        type="text"
+        placeholder="Enter username"
+        autocomplete="username"
+        required
+      >
 
-  <video id="camera" autoplay playsinline muted></video>
+      <label for="password">Password</label>
+      <input
+        id="password"
+        type="password"
+        placeholder="Enter password"
+        autocomplete="current-password"
+        required
+      >
 
-  <button id="cameraBtn" onclick="startCamera()" disabled>
-    OPEN FRONT CAMERA
-  </button>
+      <button id="loginButton" type="submit">
+        LOGIN
+      </button>
 
-  <p id="status">Loading face recognition models...</p>
+    </form>
 
-  <h3>Face Samples</h3>
-  <p id="count">0 / 5 samples captured</p>
+    <p id="message" role="status"></p>
 
-  <button id="captureBtn" onclick="captureSample()" disabled>
-    CAPTURE FACE SAMPLE
-  </button>
+  </div>
 
-  <button onclick="resetRegistration()">
-    RESET REGISTRATION
-  </button>
+  <div class="container dashboard hidden" id="dashboardPage">
 
-</div>
+    <h1>Owner Dashboard</h1>
+
+    <p class="subtitle">Worker Attendance Management</p>
+
+    <button type="button" onclick="showComingSoon('Worker Management')">
+      WORKER MANAGEMENT
+    </button>
+
+    <button type="button" onclick="showComingSoon('Face Registration')">
+      FACE REGISTRATION
+    </button>
+
+    <button type="button" onclick="showComingSoon('Attendance Records')">
+      ATTENDANCE RECORDS
+    </button>
+
+    <button type="button" onclick="showComingSoon('Verification Review')">
+      VERIFICATION REVIEW
+    </button>
+
+    <button type="button" onclick="showComingSoon('Attendance Correction')">
+      ATTENDANCE CORRECTION
+    </button>
+
+    <p id="dashboardMessage" role="status"></p>
+
+    <button class="logout" type="button" onclick="logout()">
+      LOGOUT
+    </button>
+
+  </div>
 
 <script>
-const video = document.getElementById("camera");
-const statusBox = document.getElementById("status");
-const countBox = document.getElementById("count");
-const captureBtn = document.getElementById("captureBtn");
-const cameraBtn = document.getElementById("cameraBtn");
 
-const MODEL_SOURCES = [
-  "https://cdn.jsdelivr.net/gh/justadudewhohacks/face-api.js@master/weights",
-  "https://justadudewhohacks.github.io/face-api.js/models"
-];
+  /*
+   * LOGIN CONNECTION WILL BE ADDED
+   * AFTER THE APPS SCRIPT CONNECTION
+   * IS FIXED AND TESTED.
+   */
 
-let modelsReady = false;
-let cameraStream = null;
-let busy = false;
+  const loginForm = document.getElementById("loginForm");
+  const loginButton = document.getElementById("loginButton");
+  const message = document.getElementById("message");
 
-// Temporary memory only.
-// These samples are not saved to a server.
-let faceSamples = [];
+  loginForm.addEventListener("submit", function(event) {
+    event.preventDefault();
 
-async function loadModels() {
-  let lastError;
+    message.style.color = "#b45309";
+    message.textContent =
+      "Login backend connection is not configured yet. Please wait for the next integration step.";
+  });
 
-  for (const source of MODEL_SOURCES) {
-    try {
-      statusBox.textContent = "Loading face models...";
-
-      await faceapi.nets.tinyFaceDetector.loadFromUri(source);
-      await faceapi.nets.faceLandmark68Net.loadFromUri(source);
-      await faceapi.nets.faceRecognitionNet.loadFromUri(source);
-
-      modelsReady = true;
-      cameraBtn.disabled = false;
-      statusBox.textContent = "Face models loaded successfully.";
-      return;
-
-    } catch (error) {
-      lastError = error;
-    }
+  function showComingSoon(section) {
+    document.getElementById("dashboardMessage").textContent =
+      section + " will be connected in the next development phase.";
   }
 
-  statusBox.textContent =
-    "Model loading failed: " + (lastError?.message || "Unknown error");
-}
+  function logout() {
+    document.getElementById("dashboardPage").classList.add("hidden");
+    document.getElementById("loginPage").classList.remove("hidden");
 
-async function startCamera() {
-  try {
-    if (cameraStream) {
-      statusBox.textContent = "Camera is already open.";
-      return;
-    }
-
-    cameraStream = await navigator.mediaDevices.getUserMedia({
-      video: { facingMode: "user" },
-      audio: false
-    });
-
-    video.srcObject = cameraStream;
-    await video.play();
-
-    statusBox.textContent = "Camera ready. Enter worker details.";
-
-    updateButtons();
-
-  } catch (error) {
-    statusBox.textContent = "Camera error: " + error.message;
-  }
-}
-
-function detailsValid() {
-  const id = document.getElementById("workerId").value.trim();
-  const name = document.getElementById("workerName").value.trim();
-  const mobile = document.getElementById("mobile").value.trim();
-
-  return id !== "" &&
-         name !== "" &&
-         /^[6-9][0-9]{9}$/.test(mobile);
-}
-
-function updateButtons() {
-  captureBtn.disabled =
-    !modelsReady ||
-    !cameraStream ||
-    !detailsValid() ||
-    busy ||
-    faceSamples.length >= 5;
-
-  countBox.textContent =
-    faceSamples.length + " / 5 samples captured";
-}
-
-async function captureSample() {
-  if (busy || faceSamples.length >= 5) return;
-
-  if (!detailsValid()) {
-    statusBox.textContent =
-      "Enter Worker ID, Name and valid 10-digit mobile number.";
-    return;
+    document.getElementById("username").value = "";
+    document.getElementById("password").value = "";
+    message.textContent = "";
   }
 
-  if (!cameraStream) {
-    statusBox.textContent = "Open the camera first.";
-    return;
-  }
-
-  busy = true;
-  updateButtons();
-
-  try {
-    statusBox.textContent = "Checking face...";
-
-    const detections = await faceapi
-      .detectAllFaces(
-        video,
-        new faceapi.TinyFaceDetectorOptions()
-      )
-      .withFaceLandmarks()
-      .withFaceDescriptors();
-
-    if (detections.length === 0) {
-      statusBox.textContent = "No face detected. Try again.";
-      return;
-    }
-
-    if (detections.length > 1) {
-      statusBox.textContent =
-        "More than one face detected. Only one worker should be visible.";
-      return;
-    }
-
-    faceSamples.push(
-      Array.from(detections[0].descriptor)
-    );
-
-    countBox.textContent =
-      faceSamples.length + " / 5 samples captured";
-
-    if (faceSamples.length === 5) {
-      statusBox.textContent =
-        "Five samples captured. Registration is ready for backend integration.";
-    } else {
-      statusBox.textContent =
-        "Sample " + faceSamples.length +
-        " captured. Adjust your position slightly and capture again.";
-    }
-
-  } catch (error) {
-    statusBox.textContent = "Capture error: " + error.message;
-  } finally {
-    busy = false;
-    updateButtons();
-  }
-}
-
-function resetRegistration() {
-  if (!confirm("Clear this worker's temporary registration data?")) {
-    return;
-  }
-
-  faceSamples = [];
-
-  document.getElementById("workerId").value = "";
-  document.getElementById("workerName").value = "";
-  document.getElementById("mobile").value = "";
-
-  countBox.textContent = "0 / 5 samples captured";
-  statusBox.textContent = "Registration reset.";
-
-  updateButtons();
-}
-
-["workerId", "workerName", "mobile"].forEach(id => {
-  document.getElementById(id).addEventListener("input", updateButtons);
-});
-
-updateButtons();
-loadModels();
 </script>
 
 </body>

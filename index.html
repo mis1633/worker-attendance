@@ -13,329 +13,230 @@
 
     body {
       margin: 0;
-      min-height: 100vh;
-      display: flex;
-      align-items: center;
-      justify-content: center;
       padding: 20px;
       font-family: Arial, sans-serif;
       background: #f1f5f9;
-    }
-
-    .container {
-      width: 100%;
-      max-width: 400px;
-      padding: 28px;
-      background: white;
-      border-radius: 15px;
-      box-shadow: 0 5px 25px rgba(0,0,0,.08);
-    }
-
-    h1 {
-      margin-top: 0;
-      text-align: center;
-      font-size: 25px;
       color: #1e293b;
     }
 
-    .subtitle {
-      text-align: center;
-      color: #64748b;
-      margin-bottom: 25px;
+    .container {
+      max-width: 500px;
+      margin: 40px auto;
+      background: white;
+      padding: 25px;
+      border-radius: 12px;
+      box-shadow: 0 3px 15px rgba(0,0,0,0.08);
     }
 
-    label {
-      display: block;
-      margin-top: 16px;
-      font-weight: bold;
-      color: #334155;
+    h2 {
+      text-align: center;
+      margin-top: 0;
     }
 
     input {
       width: 100%;
-      padding: 13px;
-      margin-top: 7px;
+      padding: 12px;
+      margin: 8px 0 15px;
       border: 1px solid #cbd5e1;
-      border-radius: 8px;
+      border-radius: 6px;
       font-size: 16px;
     }
 
     button {
       width: 100%;
-      padding: 14px;
-      margin-top: 22px;
+      padding: 13px;
+      margin: 7px 0;
       border: none;
-      border-radius: 8px;
+      border-radius: 6px;
       background: #2563eb;
       color: white;
-      font-size: 16px;
-      font-weight: bold;
+      font-size: 15px;
       cursor: pointer;
     }
 
-    button:disabled {
-      background: #94a3b8;
-      cursor: not-allowed;
+    button:hover {
+      background: #1d4ed8;
     }
 
-    #message,
+    .secondary {
+      background: #475569;
+    }
+
+    .secondary:hover {
+      background: #334155;
+    }
+
+    #dashboard {
+      display: none;
+    }
+
     #connectionResult {
-      margin-top: 16px;
+      margin-top: 15px;
+      padding: 12px;
+      background: #f1f5f9;
+      border-radius: 6px;
       text-align: center;
-      font-size: 14px;
       overflow-wrap: anywhere;
     }
 
-    .hidden {
-      display: none;
-    }
-
-    .dashboard {
-      width: 100%;
-      max-width: 650px;
-    }
-
-    .dashboard button {
-      margin-top: 12px;
-    }
-
-    .logout {
-      background: #dc2626;
-    }
-
-    .test-button {
-      background: #475569;
-      font-size: 14px;
-    }
-
-    iframe {
-      display: none;
+    .note {
+      font-size: 13px;
+      color: #64748b;
+      text-align: center;
     }
   </style>
 </head>
 
 <body>
 
-  <!-- OWNER LOGIN -->
+  <div class="container">
 
-  <div class="container" id="loginPage">
+    <!-- LOGIN PAGE -->
+    <div id="loginPage">
+      <h2>Worker Attendance System</h2>
+      <h3>Owner Login</h3>
 
-    <h1>Worker Attendance</h1>
-    <p class="subtitle">Owner Login</p>
+      <form id="loginForm">
+        <label>Username</label>
+        <input
+          type="text"
+          id="username"
+          placeholder="Enter username"
+          required
+        >
 
-    <form id="loginForm">
+        <label>Password</label>
+        <input
+          type="password"
+          id="password"
+          placeholder="Enter password"
+          required
+        >
 
-      <label for="username">Username</label>
-      <input
-        id="username"
-        type="text"
-        placeholder="Enter username"
-        autocomplete="username"
-        required
-      >
+        <button type="submit">Login</button>
+      </form>
 
-      <label for="password">Password</label>
-      <input
-        id="password"
-        type="password"
-        placeholder="Enter password"
-        autocomplete="current-password"
-        required
-      >
+      <p class="note">
+        Login backend will be connected after the connection test.
+      </p>
+    </div>
 
-      <button id="loginButton" type="submit">
-        LOGIN
+    <!-- DASHBOARD -->
+    <div id="dashboard">
+      <h2>Owner Dashboard</h2>
+
+      <button onclick="showMessage('Worker Management')">
+        Worker Management
       </button>
 
-    </form>
+      <button onclick="showMessage('Face Registration')">
+        Face Registration
+      </button>
 
-    <p id="message" role="status"></p>
+      <button onclick="showMessage('Attendance Records')">
+        Attendance Records
+      </button>
 
-    <hr style="margin-top:25px;border:0;border-top:1px solid #e2e8f0;">
+      <button onclick="showMessage('Verification Review')">
+        Verification Review
+      </button>
 
-    <button
-      type="button"
-      class="test-button"
-      id="connectionButton"
-      onclick="testAppsScriptConnection()"
-    >
+      <button onclick="showMessage('Attendance Correction')">
+        Attendance Correction
+      </button>
+
+      <button class="secondary" onclick="logout()">
+        Logout
+      </button>
+    </div>
+
+    <!-- CONNECTION TEST -->
+    <hr style="margin:25px 0;">
+
+    <h3>Backend Connection Test</h3>
+
+    <button type="button" onclick="testAppsScriptConnection()">
       TEST APPS SCRIPT CONNECTION
     </button>
 
-    <p id="connectionResult" role="status"></p>
+    <div id="connectionResult">
+      Connection not tested yet.
+    </div>
 
   </div>
 
-
-  <!-- OWNER DASHBOARD -->
-
-  <div class="container dashboard hidden" id="dashboardPage">
-
-    <h1>Owner Dashboard</h1>
-
-    <p class="subtitle">Worker Attendance Management</p>
-
-    <button type="button" onclick="showComingSoon('Worker Management')">
-      WORKER MANAGEMENT
-    </button>
-
-    <button type="button" onclick="showComingSoon('Face Registration')">
-      FACE REGISTRATION
-    </button>
-
-    <button type="button" onclick="showComingSoon('Attendance Records')">
-      ATTENDANCE RECORDS
-    </button>
-
-    <button type="button" onclick="showComingSoon('Verification Review')">
-      VERIFICATION REVIEW
-    </button>
-
-    <button type="button" onclick="showComingSoon('Attendance Correction')">
-      ATTENDANCE CORRECTION
-    </button>
-
-    <p id="dashboardMessage" role="status"></p>
-
-    <button class="logout" type="button" onclick="logout()">
-      LOGOUT
-    </button>
-
-  </div>
-
-
-  <!-- HIDDEN APPS SCRIPT CONNECTION -->
-
+  <!-- Hidden iframe and form for Apps Script connection -->
   <iframe
     name="appsScriptFrame"
     id="appsScriptFrame"
+    style="display:none;"
   ></iframe>
 
   <form
     id="connectionForm"
     method="POST"
     target="appsScriptFrame"
-    action="https://script.google.com/macros/s/AKfycbxPT05ozJ2SdQqN7m8eIeeHVd0p1wq2yIPB-hfoPAsvYsIUrm86oB_wIRZjrdkSwkL6/exec"
+    action="https://script.google.com/macros/s/AKfycbxTiT2fUUs7TbUYRaFFFVjF93xJaFyUQq5Xx_u8noexMOuGxX1NfMDpj272C7GZ6EEY/exec"
+    style="display:none;"
   >
-
-    <input
-      type="hidden"
-      name="action"
-      value="ping"
-    >
-
+    <input type="hidden" name="action" value="ping">
   </form>
 
+  <script>
+    let connectionTimeout;
 
-<script>
+    function testAppsScriptConnection() {
+      const result = document.getElementById("connectionResult");
 
-  // EXISTING LOGIN PLACEHOLDER
+      result.textContent = "Connecting to Apps Script...";
 
-  const loginForm = document.getElementById("loginForm");
-  const message = document.getElementById("message");
+      clearTimeout(connectionTimeout);
 
-  loginForm.addEventListener("submit", function(event) {
+      document.getElementById("connectionForm").submit();
 
-    event.preventDefault();
-
-    message.style.color = "#b45309";
-
-    message.textContent =
-      "GitHub login verification will be connected after the connection test.";
-
-  });
-
-
-  // APPS SCRIPT CONNECTION TEST
-
-  function testAppsScriptConnection() {
-
-    const result = document.getElementById("connectionResult");
-    const button = document.getElementById("connectionButton");
-
-    result.style.color = "#b45309";
-    result.textContent = "Connecting to Apps Script...";
-
-    button.disabled = true;
-
-    document.getElementById("connectionForm").submit();
-
-    setTimeout(function() {
-      if (button.disabled) {
-        button.disabled = false;
-
+      connectionTimeout = setTimeout(function() {
         if (result.textContent === "Connecting to Apps Script...") {
           result.textContent =
             "No response received. Connection test needs investigation.";
         }
-      }
-    }, 15000);
-
-  }
-
-
-  // RECEIVE APPS SCRIPT RESPONSE
-
-  window.addEventListener("message", function(event) {
-
-    const frame = document.getElementById("appsScriptFrame");
-
-    if (event.source !== frame.contentWindow) {
-      return;
+      }, 15000);
     }
 
-    const data = event.data;
+    // Receive response from Apps Script
+    window.addEventListener("message", function(event) {
+      const data = event.data;
 
-    if (
-      data &&
-      data.type === "ATTENDANCE_BRIDGE" &&
-      data.action === "ping"
-    ) {
+      if (
+        data &&
+        data.type === "ATTENDANCE_BRIDGE" &&
+        data.action === "ping"
+      ) {
+        clearTimeout(connectionTimeout);
 
-      const result = document.getElementById("connectionResult");
-      const button = document.getElementById("connectionButton");
+        const result = document.getElementById("connectionResult");
 
-      button.disabled = false;
-
-      if (data.success) {
-        result.style.color = "#15803d";
-      } else {
-        result.style.color = "#dc2626";
+        if (result) {
+          result.textContent = data.message;
+        }
       }
+    });
 
-      result.textContent = data.message;
+    // Temporary login placeholder
+    document.getElementById("loginForm").addEventListener("submit", function(e) {
+      e.preventDefault();
 
+      alert("Login backend is not connected yet. Complete the connection test first.");
+    });
+
+    function showMessage(section) {
+      alert(section + " will be connected in the next development steps.");
     }
 
-  });
-
-
-  // DASHBOARD
-
-  function showComingSoon(section) {
-
-    document.getElementById("dashboardMessage").textContent =
-      section + " will be connected in the next development phase.";
-
-  }
-
-
-  // LOGOUT
-
-  function logout() {
-
-    document.getElementById("dashboardPage").classList.add("hidden");
-
-    document.getElementById("loginPage").classList.remove("hidden");
-
-    document.getElementById("username").value = "";
-    document.getElementById("password").value = "";
-
-    message.textContent = "";
-
-  }
-
-</script>
+    function logout() {
+      document.getElementById("dashboard").style.display = "none";
+      document.getElementById("loginPage").style.display = "block";
+    }
+  </script>
 
 </body>
 </html>

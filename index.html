@@ -61,9 +61,12 @@ button:disabled {
 
 .hidden { display: none !important; }
 
-#dashboard, #workerPage { display: none; }
+#dashboard, #workerPage, #attendancePage {
+  display: none;
+}
 
-#message, #dashboardMessage, #workerMessage {
+#message, #dashboardMessage, #workerMessage,
+#attendanceMessage {
   text-align: center;
   margin-top: 14px;
   overflow-wrap: anywhere;
@@ -116,7 +119,13 @@ video {
 <div id="dashboard">
   <h2>Owner Dashboard</h2>
 
-  <button onclick="openWorkerPage()">Worker Management</button>
+  <button onclick="openWorkerPage()">
+    Worker Management
+  </button>
+
+  <button onclick="openAttendancePage()">
+    Mark Worker Attendance
+  </button>
 
   <button onclick="showMessage('Attendance Records')">
     Attendance Records
@@ -130,7 +139,9 @@ video {
     Attendance Correction
   </button>
 
-  <button class="secondary" onclick="logout()">Logout</button>
+  <button class="secondary" onclick="logout()">
+    Logout
+  </button>
 
   <p id="dashboardMessage"></p>
 </div>
@@ -138,15 +149,17 @@ video {
 
 <!-- WORKER ATTENDANCE -->
 
-<div id="attendancePage" class="hidden">
+<div id="attendancePage">
 
   <h2>Worker Attendance</h2>
 
   <p class="note">
     Ask the worker to look directly at the camera.
+    Only one face should be visible.
   </p>
 
-  <video id="attendanceCamera" autoplay muted playsinline></video>
+  <video id="attendanceCamera"
+    autoplay muted playsinline></video>
 
   <button type="button" id="startAttendanceCamera"
     onclick="startAttendanceCamera()">
@@ -154,7 +167,8 @@ video {
   </button>
 
   <button type="button" id="markInButton"
-    class="success" onclick="markFaceAttendance('IN')" disabled>
+    class="success"
+    onclick="markFaceAttendance('IN')" disabled>
     Mark IN
   </button>
 
@@ -171,6 +185,7 @@ video {
   </button>
 
 </div>
+
 
 <!-- WORKER MANAGEMENT -->
 
@@ -278,8 +293,11 @@ let pendingAction = "";
 let loginTimeout = null;
 
 let cameraStream = null;
+let attendanceStream = null;
+
 let faceSamples = [];
 let modelsLoaded = false;
+let attendanceBusy = false;
 
 const MODEL_SOURCES = [
   "https://cdn.jsdelivr.net/gh/justadudewhohacks/face-api.js@master/weights",
@@ -296,12 +314,18 @@ const loginButton = document.getElementById("loginButton");
 
 function sendBackendRequest(action, username, password, token, payload) {
 
+  if (pendingAction) {
+    alert("Please wait for the previous request.");
+    return;
+  }
+
   pendingAction = action;
 
   document.getElementById("backendAction").value = action;
   document.getElementById("backendUsername").value = username || "";
   document.getElementById("backendPassword").value = password || "";
   document.getElementById("backendToken").value = token || "";
+
   document.getElementById("backendPayload").value =
     payload ? JSON.stringify(payload) : "";
 
@@ -329,12 +353,17 @@ document.getElementById("loginForm")
   clearTimeout(loginTimeout);
 
   loginTimeout = setTimeout(function() {
+
     if (pendingAction === "login") {
+
       pendingAction = "";
       loginButton.disabled = false;
+
       document.getElementById("message").textContent =
         "No response received. Please try again.";
+
     }
+
   }, 20000);
 
 });
@@ -372,15 +401,19 @@ window.addEventListener("message", function(event) {
       document.getElementById("dashboard").style.display = "block";
 
     } else {
+
       document.getElementById("message").textContent =
         data.message || "Invalid username or password.";
+
     }
 
   }
 
+
   if (action === "registerWorker") {
 
     const button = document.getElementById("registerButton");
+
     button.disabled = false;
     button.textContent = "Register Worker";
 
@@ -401,6 +434,35 @@ window.addEventListener("message", function(event) {
 
   }
 
+
+  if (action === "faceAttendance") {
+
+    attendanceBusy = false;
+
+    document.getElementById("markInButton").disabled =
+      !attendanceStream;
+
+    document.getElementById("markOutButton").disabled =
+      !attendanceStream;
+
+    if (data.success) {
+
+      const attendance = data.attendance || {};
+
+      document.getElementById("attendanceMessage").textContent =
+        data.message +
+        " | Worker ID: " + data.workerId +
+        " | Server time: " + (attendance.serverTime || "Not available");
+
+    } else {
+
+      document.getElementById("attendanceMessage").textContent =
+        data.message || "Attendance failed.";
+
+    }
+
+  }
+
 });
 
 
@@ -409,20 +471,30 @@ window.addEventListener("message", function(event) {
  ************************************************/
 
 function showMessage(section) {
+
   document.getElementById("dashboardMessage").textContent =
     section + " will be connected in the next development steps.";
+
 }
+
 
 function openWorkerPage() {
+
   document.getElementById("dashboard").style.display = "none";
   document.getElementById("workerPage").style.display = "block";
+
   document.getElementById("dashboardMessage").textContent = "";
+
 }
 
+
 function closeWorkerPage() {
+
   stopCamera();
+
   document.getElementById("workerPage").style.display = "none";
   document.getElementById("dashboard").style.display = "block";
+
 }
 
 
@@ -430,12 +502,15 @@ function closeWorkerPage() {
  * LOAD FACE RECOGNITION MODELS
  ************************************************/
 
-async function loadFaceModels() {
+async function loadFaceModels(statusElementId) {
 
   if (modelsLoaded) return;
 
-  document.getElementById("workerMessage").textContent =
-    "Loading face recognition models...";
+  const status = document.getElementById(statusElementId);
+
+  if (status) {
+    status.textContent = "Loading face recognition models...";
+  }
 
   let loaded = false;
 
@@ -451,25 +526,32 @@ async function loadFaceModels() {
       break;
 
     } catch (error) {
+
       console.log("Model source failed:", source);
+
     }
 
   }
 
   if (!loaded) {
-    throw new Error("Could not load face recognition models. Check internet connection.");
+
+    throw new Error(
+      "Could not load face recognition models. Check internet connection."
+    );
+
   }
 
   modelsLoaded = true;
 
-  document.getElementById("workerMessage").textContent =
-    "Face recognition models loaded.";
+  if (status) {
+    status.textContent = "Face recognition models loaded.";
+  }
 
 }
 
 
 /************************************************
- * START CAMERA
+ * WORKER REGISTRATION CAMERA
  ************************************************/
 
 async function startCamera() {
@@ -479,7 +561,7 @@ async function startCamera() {
 
   try {
 
-    await loadFaceModels();
+    await loadFaceModels("workerMessage");
 
     cameraStream = await navigator.mediaDevices.getUserMedia({
       video: { facingMode: "user" },
@@ -487,8 +569,8 @@ async function startCamera() {
     });
 
     const video = document.getElementById("camera");
-    video.srcObject = cameraStream;
 
+    video.srcObject = cameraStream;
     await video.play();
 
     document.getElementById("captureButton").disabled = false;
@@ -554,7 +636,8 @@ async function captureFace() {
     } else {
 
       document.getElementById("workerMessage").textContent =
-        "Sample " + faceSamples.length + " captured. Adjust the face position and capture the next sample.";
+        "Sample " + faceSamples.length +
+        " captured. Adjust the face position and capture the next sample.";
 
     }
 
@@ -592,19 +675,211 @@ function resetSamples() {
 
 
 /************************************************
- * STOP CAMERA
+ * STOP REGISTRATION CAMERA
  ************************************************/
 
 function stopCamera() {
 
   if (cameraStream) {
+
     cameraStream.getTracks().forEach(track => track.stop());
     cameraStream = null;
+
   }
 
   document.getElementById("camera").srcObject = null;
+
   document.getElementById("captureButton").disabled = true;
+
   document.getElementById("startCameraButton").disabled = false;
+
+}
+
+
+/************************************************
+ * OPEN ATTENDANCE PAGE
+ ************************************************/
+
+function openAttendancePage() {
+
+  if (!ownerToken) {
+    alert("Please login again.");
+    return;
+  }
+
+  document.getElementById("dashboard").style.display = "none";
+  document.getElementById("attendancePage").style.display = "block";
+
+  document.getElementById("attendanceMessage").textContent = "";
+
+  document.getElementById("markInButton").disabled = true;
+  document.getElementById("markOutButton").disabled = true;
+
+}
+
+
+/************************************************
+ * START ATTENDANCE CAMERA
+ ************************************************/
+
+async function startAttendanceCamera() {
+
+  const button = document.getElementById("startAttendanceCamera");
+
+  button.disabled = true;
+
+  try {
+
+    await loadFaceModels("attendanceMessage");
+
+    attendanceStream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: "user" },
+      audio: false
+    });
+
+    const video = document.getElementById("attendanceCamera");
+
+    video.srcObject = attendanceStream;
+    await video.play();
+
+    document.getElementById("markInButton").disabled = false;
+    document.getElementById("markOutButton").disabled = false;
+
+    document.getElementById("attendanceMessage").textContent =
+      "Camera ready. Ask the worker to look at the camera.";
+
+  } catch (error) {
+
+    document.getElementById("attendanceMessage").textContent =
+      error.message || "Attendance camera could not start.";
+
+    button.disabled = false;
+
+  }
+
+}
+
+
+/************************************************
+ * STOP ATTENDANCE CAMERA
+ ************************************************/
+
+function stopAttendanceCamera() {
+
+  if (attendanceStream) {
+
+    attendanceStream.getTracks().forEach(track => track.stop());
+    attendanceStream = null;
+
+  }
+
+  document.getElementById("attendanceCamera").srcObject = null;
+
+  document.getElementById("startAttendanceCamera").disabled = false;
+
+  document.getElementById("markInButton").disabled = true;
+  document.getElementById("markOutButton").disabled = true;
+
+}
+
+
+/************************************************
+ * MARK FACE ATTENDANCE
+ ************************************************/
+
+async function markFaceAttendance(eventType) {
+
+  if (!ownerToken) {
+
+    document.getElementById("attendanceMessage").textContent =
+      "Please login again.";
+
+    return;
+
+  }
+
+  if (!attendanceStream) {
+
+    document.getElementById("attendanceMessage").textContent =
+      "Please start the camera first.";
+
+    return;
+
+  }
+
+  if (attendanceBusy || pendingAction) return;
+
+  attendanceBusy = true;
+
+  document.getElementById("markInButton").disabled = true;
+  document.getElementById("markOutButton").disabled = true;
+
+  document.getElementById("attendanceMessage").textContent =
+    "Scanning face. Please wait...";
+
+  try {
+
+    const video = document.getElementById("attendanceCamera");
+
+    const detections = await faceapi
+      .detectAllFaces(
+        video,
+        new faceapi.TinyFaceDetectorOptions()
+      )
+      .withFaceLandmarks()
+      .withFaceDescriptors();
+
+    if (detections.length === 0) {
+      throw new Error("No face detected. Please look at the camera.");
+    }
+
+    if (detections.length > 1) {
+      throw new Error("Multiple faces detected. Only one person is allowed.");
+    }
+
+    const descriptor = Array.from(detections[0].descriptor);
+
+    document.getElementById("attendanceMessage").textContent =
+      "Checking worker identity and recording attendance...";
+
+    sendBackendRequest(
+      "faceAttendance",
+      "",
+      "",
+      ownerToken,
+      {
+        descriptor: descriptor,
+        eventType: eventType
+      }
+    );
+
+  } catch (error) {
+
+    attendanceBusy = false;
+
+    document.getElementById("markInButton").disabled = false;
+    document.getElementById("markOutButton").disabled = false;
+
+    document.getElementById("attendanceMessage").textContent =
+      error.message || "Face scanning failed.";
+
+  }
+
+}
+
+
+/************************************************
+ * CLOSE ATTENDANCE PAGE
+ ************************************************/
+
+function closeAttendancePage() {
+
+  stopAttendanceCamera();
+
+  document.getElementById("attendancePage").style.display = "none";
+  document.getElementById("dashboard").style.display = "block";
+
+  attendanceBusy = false;
 
 }
 
@@ -619,24 +894,37 @@ document.getElementById("workerForm")
   event.preventDefault();
 
   if (!ownerToken) {
+
     document.getElementById("workerMessage").textContent =
       "Please login again.";
+
     return;
+
   }
 
   if (faceSamples.length !== 5) {
+
     document.getElementById("workerMessage").textContent =
       "Capture all five face samples before registration.";
+
     return;
+
   }
 
   const workerData = {
+
     Worker_Name: document.getElementById("workerName").value.trim(),
+
     Mobile_Number: document.getElementById("workerMobile").value.trim(),
+
     Daily_Wage: document.getElementById("workerWage").value,
+
     Joining_Date: document.getElementById("joiningDate").value,
+
     Contractor_ID: document.getElementById("contractorId").value.trim(),
+
     Shift_ID: document.getElementById("shiftId").value.trim()
+
   };
 
   const payload = {
@@ -670,12 +958,16 @@ document.getElementById("workerForm")
 function logout() {
 
   stopCamera();
+  stopAttendanceCamera();
 
   ownerToken = "";
   pendingAction = "";
+  attendanceBusy = false;
 
   document.getElementById("dashboard").style.display = "none";
   document.getElementById("workerPage").style.display = "none";
+  document.getElementById("attendancePage").style.display = "none";
+
   document.getElementById("loginPage").style.display = "block";
 
   document.getElementById("username").value = "";
@@ -684,6 +976,7 @@ function logout() {
   document.getElementById("message").textContent = "";
   document.getElementById("dashboardMessage").textContent = "";
   document.getElementById("workerMessage").textContent = "";
+  document.getElementById("attendanceMessage").textContent = "";
 
 }
 

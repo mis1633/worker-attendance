@@ -7,7 +7,9 @@
   <title>Worker Attendance System</title>
 
   <style>
-    * { box-sizing: border-box; }
+    * {
+      box-sizing: border-box;
+    }
 
     body {
       margin: 0;
@@ -26,7 +28,9 @@
       box-shadow: 0 3px 15px rgba(0,0,0,.08);
     }
 
-    h2, h3 { text-align: center; }
+    h2, h3 {
+      text-align: center;
+    }
 
     input {
       width: 100%;
@@ -54,14 +58,23 @@
       cursor: wait;
     }
 
-    .secondary { background: #475569; }
+    .secondary {
+      background: #475569;
+    }
 
-    #dashboard { display: none; }
+    #dashboard {
+      display: none;
+    }
 
     #message {
       text-align: center;
       margin-top: 15px;
       overflow-wrap: anywhere;
+    }
+
+    #dashboardMessage {
+      text-align: center;
+      margin-top: 15px;
     }
 
     .note {
@@ -76,24 +89,45 @@
 
 <div class="container">
 
+  <!-- OWNER LOGIN -->
   <div id="loginPage">
+
     <h2>Worker Attendance System</h2>
     <h3>Owner Login</h3>
 
     <form id="loginForm">
-      <label>Username</label>
-      <input type="text" id="username" required>
 
-      <label>Password</label>
-      <input type="password" id="password" required>
+      <label for="username">Username</label>
+      <input
+        type="text"
+        id="username"
+        placeholder="Enter username"
+        autocomplete="username"
+        required
+      >
 
-      <button type="submit" id="loginButton">Login</button>
+      <label for="password">Password</label>
+      <input
+        type="password"
+        id="password"
+        placeholder="Enter password"
+        autocomplete="current-password"
+        required
+      >
+
+      <button type="submit" id="loginButton">
+        Login
+      </button>
+
     </form>
 
     <p id="message"></p>
+
   </div>
 
+  <!-- OWNER DASHBOARD -->
   <div id="dashboard">
+
     <h2>Owner Dashboard</h2>
 
     <button onclick="showMessage('Worker Management')">
@@ -116,19 +150,24 @@
       Attendance Correction
     </button>
 
-    <button class="secondary" onclick="logout()">Logout</button>
+    <button class="secondary" onclick="logout()">
+      Logout
+    </button>
 
     <p id="dashboardMessage"></p>
+
   </div>
 
 </div>
 
+<!-- HIDDEN APPS SCRIPT IFRAME -->
 <iframe
   name="appsScriptFrame"
   id="appsScriptFrame"
   style="display:none">
 </iframe>
 
+<!-- APPS SCRIPT BACKEND FORM -->
 <form
   id="backendForm"
   method="POST"
@@ -136,93 +175,202 @@
   action="https://script.google.com/macros/s/AKfycbyulB9ILFcYZcXiOa4vobtGfzYVkIRHllpmSsuYrm8vr832i8LffJp66KQzwlE9g4RS/exec"
   style="display:none">
 
-  <input type="hidden" name="action" id="backendAction">
-  <input type="hidden" name="username" id="backendUsername">
-  <input type="hidden" name="password" id="backendPassword">
+  <input
+    type="hidden"
+    name="action"
+    id="backendAction"
+  >
+
+  <input
+    type="hidden"
+    name="username"
+    id="backendUsername"
+  >
+
+  <input
+    type="hidden"
+    name="password"
+    id="backendPassword"
+  >
+
 </form>
 
 <script>
+
   let ownerToken = "";
   let pendingAction = "";
+  let loginTimeout = null;
 
-  const form = document.getElementById("backendForm");
-  const message = document.getElementById("message");
-  const loginButton = document.getElementById("loginButton");
+  const backendForm =
+    document.getElementById("backendForm");
+
+  const message =
+    document.getElementById("message");
+
+  const loginButton =
+    document.getElementById("loginButton");
+
+
+  /************************************************
+   * SEND REQUEST TO APPS SCRIPT
+   ************************************************/
 
   function sendBackendRequest(action, username, password) {
+
     pendingAction = action;
 
     document.getElementById("backendAction").value = action;
-    document.getElementById("backendUsername").value = username || "";
-    document.getElementById("backendPassword").value = password || "";
 
-    form.submit();
+    document.getElementById("backendUsername").value =
+      username || "";
+
+    document.getElementById("backendPassword").value =
+      password || "";
+
+    backendForm.submit();
   }
 
-  document.getElementById("loginForm").addEventListener("submit", function(e) {
-    e.preventDefault();
 
-    const username = document.getElementById("username").value.trim();
-    const password = document.getElementById("password").value;
+  /************************************************
+   * OWNER LOGIN
+   ************************************************/
 
-    message.textContent = "Checking login...";
-    loginButton.disabled = true;
+  document
+    .getElementById("loginForm")
+    .addEventListener("submit", function(event) {
 
-    sendBackendRequest("login", username, password);
+      event.preventDefault();
 
-    setTimeout(function() {
-      if (pendingAction === "login") {
-        loginButton.disabled = false;
+      const username =
+        document.getElementById("username").value.trim();
+
+      const password =
+        document.getElementById("password").value;
+
+      if (!username || !password) {
         message.textContent =
-          "No response received. Please try again.";
-        pendingAction = "";
+          "Enter username and password.";
+
+        return;
       }
-    }, 15000);
-  });
+
+      message.textContent = "Checking login...";
+
+      loginButton.disabled = true;
+
+      sendBackendRequest(
+        "login",
+        username,
+        password
+      );
+
+      clearTimeout(loginTimeout);
+
+      loginTimeout = setTimeout(function() {
+
+        if (pendingAction === "login") {
+
+          pendingAction = "";
+
+          loginButton.disabled = false;
+
+          message.textContent =
+            "No response received. Please try again.";
+
+        }
+
+      }, 20000);
+
+    });
+
+
+  /************************************************
+   * RECEIVE APPS SCRIPT RESPONSE
+   ************************************************/
 
   window.addEventListener("message", function(event) {
-    if (
-      event.origin !== "https://script.googleusercontent.com" &&
-      event.origin !== "https://script.google.com"
-    ) {
+
+    const isGoogleOrigin =
+      event.origin === "https://script.google.com" ||
+      event.origin.endsWith(".googleusercontent.com");
+
+    if (!isGoogleOrigin) {
       return;
     }
 
     const data = event.data;
 
-    if (!data || !data.action) return;
-
-    if (data.action === "login" && pendingAction === "login") {
-      pendingAction = "";
-      loginButton.disabled = false;
-
-      if (data.success && data.token) {
-        ownerToken = data.token;
-
-        document.getElementById("loginPage").style.display = "none";
-        document.getElementById("dashboard").style.display = "block";
-      } else {
-        message.textContent = data.message || "Login failed.";
-      }
+    if (!data || data.action !== "login") {
+      return;
     }
+
+    if (pendingAction !== "login") {
+      return;
+    }
+
+    clearTimeout(loginTimeout);
+
+    pendingAction = "";
+
+    loginButton.disabled = false;
+
+    if (data.success && data.token) {
+
+      ownerToken = data.token;
+
+      document.getElementById("loginPage").style.display =
+        "none";
+
+      document.getElementById("dashboard").style.display =
+        "block";
+
+    } else {
+
+      message.textContent =
+        data.message || "Invalid username or password.";
+
+    }
+
   });
 
+
+  /************************************************
+   * DASHBOARD PLACEHOLDER
+   ************************************************/
+
   function showMessage(section) {
+
     document.getElementById("dashboardMessage").textContent =
       section + " will be connected in the next development steps.";
+
   }
+
+
+  /************************************************
+   * LOGOUT
+   ************************************************/
 
   function logout() {
+
     ownerToken = "";
 
-    document.getElementById("dashboard").style.display = "none";
-    document.getElementById("loginPage").style.display = "block";
+    document.getElementById("dashboard").style.display =
+      "none";
+
+    document.getElementById("loginPage").style.display =
+      "block";
 
     document.getElementById("username").value = "";
+
     document.getElementById("password").value = "";
+
     message.textContent = "";
-    document.getElementById("dashboardMessage").textContent = "";
+
+    document.getElementById("dashboardMessage").textContent =
+      "";
+
   }
+
 </script>
 
 </body>

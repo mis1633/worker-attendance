@@ -116,6 +116,47 @@ th {
   margin-top: 15px;
 }
 
+
+.correction-overlay {
+  display: none;
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  background: rgba(15, 23, 42, .6);
+  align-items: center;
+  justify-content: center;
+  padding: 15px;
+}
+
+.correction-dialog {
+  width: 100%;
+  max-width: 420px;
+  background: white;
+  padding: 22px;
+  border-radius: 12px;
+  box-shadow: 0 8px 30px rgba(0,0,0,.2);
+}
+
+.correction-dialog h3 {
+  margin-top: 0;
+}
+
+.correction-dialog label {
+  display: block;
+  margin-top: 12px;
+  font-weight: bold;
+}
+
+.correction-dialog input,
+.correction-dialog select {
+  width: 100%;
+  padding: 12px;
+  margin: 8px 0;
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+  font-size: 16px;
+}
+
 </style>
 </head>
 
@@ -261,6 +302,36 @@ th {
     Back to Dashboard
   </button>
 
+</div>
+
+
+<!-- ATTENDANCE CORRECTION MENU -->
+<div id="correctionModal" class="correction-overlay">
+  <div class="correction-dialog">
+    <h3>Correct Attendance</h3>
+
+    <label for="correctionField">What do you want to correct?</label>
+    <select id="correctionField" onchange="updateCorrectionInput()">
+      <option value="IN_Time">IN Time</option>
+      <option value="OUT_Time">OUT Time</option>
+      <option value="Break_Minutes">Break Minutes</option>
+    </select>
+
+    <label for="correctionValue">Correct value</label>
+    <input id="correctionValue" type="datetime-local">
+
+    <label for="correctionReason">Reason for correction</label>
+    <input id="correctionReason" type="text"
+      placeholder="Enter reason">
+
+    <button type="button" onclick="saveAttendanceCorrection()">
+      Save Correction
+    </button>
+    <button type="button" class="secondary"
+      onclick="closeCorrectionModal()">
+      Cancel
+    </button>
+  </div>
 </div>
 
 
@@ -1121,7 +1192,7 @@ function displayAttendanceRecords(records) {
     const row = document.createElement("tr");
     const cell = document.createElement("td");
 
-    cell.colSpan = 7;
+    cell.colSpan = 8;
     cell.textContent = "No attendance records found for this date.";
     cell.style.textAlign = "center";
 
@@ -1182,8 +1253,9 @@ function displayAttendanceRecords(records) {
  * OWNER ATTENDANCE CORRECTION
  ************************************************/
 
-function correctAttendanceRecord(record) {
+let attendanceRecordBeingCorrected = null;
 
+function correctAttendanceRecord(record) {
   if (!ownerToken) {
     alert("Please login again.");
     return;
@@ -1194,52 +1266,97 @@ function correctAttendanceRecord(record) {
     return;
   }
 
-  const fieldChoice = prompt(
-    "Which field do you want to correct? Enter 1, 2, or 3:\\n" +
-    "1 = IN Time\\n" +
-    "2 = OUT Time\\n" +
-    "3 = Break Minutes"
-  );
+  attendanceRecordBeingCorrected = record;
 
-  if (fieldChoice === null) return;
+  document.getElementById("correctionField").value = "IN_Time";
+  document.getElementById("correctionValue").type = "datetime-local";
+  document.getElementById("correctionValue").value =
+    toDateTimeLocal(record.inTime);
+  document.getElementById("correctionReason").value = "";
+  document.getElementById("correctionModal").style.display = "flex";
+}
 
-  const fieldMap = {
-    "1": "IN_Time",
-    "2": "OUT_Time",
-    "3": "Break_Minutes"
-  };
+function toDateTimeLocal(value) {
+  if (!value) return "";
+  const date = new Date(value);
+  if (isNaN(date.getTime())) return "";
+  const local = new Date(date.getTime() - date.getTimezoneOffset() * 60000);
+  return local.toISOString().slice(0, 16);
+}
 
-  const field = fieldMap[fieldChoice.trim()];
+function updateCorrectionInput() {
+  const field = document.getElementById("correctionField").value;
+  const input = document.getElementById("correctionValue");
+  input.value = "";
 
-  if (!field) {
-    alert("Invalid choice.");
-    return;
+  if (field === "Break_Minutes") {
+    input.type = "number";
+    input.min = "0";
+    input.max = "600";
+    input.step = "1";
+    input.placeholder = "Enter minutes (0 to 600)";
+  } else {
+    input.type = "datetime-local";
+    input.removeAttribute("min");
+    input.removeAttribute("max");
+    input.removeAttribute("step");
   }
 
-  let instruction = "";
+  if (!attendanceRecordBeingCorrected) return;
 
   if (field === "IN_Time") {
-    instruction =
-      "Enter corrected IN time as YYYY-MM-DDTHH:mm:ss+05:30.\\n" +
-      "Example: 2026-12-10T09:00:00+05:30";
+    input.value = toDateTimeLocal(attendanceRecordBeingCorrected.inTime);
   } else if (field === "OUT_Time") {
-    instruction =
-      "Enter corrected OUT time as YYYY-MM-DDTHH:mm:ss+05:30.\\n" +
-      "Example: 2026-12-10T18:00:00+05:30";
+    input.value = toDateTimeLocal(attendanceRecordBeingCorrected.outTime);
   } else {
-    instruction = "Enter corrected break duration in minutes (0 to 600).";
+    input.value = attendanceRecordBeingCorrected.breakMinutes ?? 0;
+  }
+}
+
+function closeCorrectionModal() {
+  document.getElementById("correctionModal").style.display = "none";
+  attendanceRecordBeingCorrected = null;
+}
+
+function saveAttendanceCorrection() {
+  if (!attendanceRecordBeingCorrected) return;
+
+  const field = document.getElementById("correctionField").value;
+  const inputValue = document.getElementById("correctionValue").value.trim();
+  const reason = document.getElementById("correctionReason").value.trim();
+
+  if (!inputValue) {
+    alert("Please enter the corrected value.");
+    return;
   }
 
-  const newValue = prompt(instruction);
-  if (newValue === null || newValue.trim() === "") return;
-
-  const reason = prompt("Enter the reason for this correction:");
-  if (reason === null || reason.trim() === "") {
-    alert("Correction reason is required.");
+  if (!reason) {
+    alert("Please enter the correction reason.");
     return;
+  }
+
+  let newValue = inputValue;
+
+  if (field === "Break_Minutes") {
+    const minutes = Number(inputValue);
+    if (!Number.isInteger(minutes) || minutes < 0 || minutes > 600) {
+      alert("Break minutes must be a whole number from 0 to 600.");
+      return;
+    }
+    newValue = minutes;
+  } else {
+    const date = new Date(inputValue);
+    if (isNaN(date.getTime())) {
+      alert("Please enter a valid date and time.");
+      return;
+    }
+    newValue = date.toISOString();
   }
 
   if (!confirm("Submit this attendance correction?")) return;
+
+  const record = attendanceRecordBeingCorrected;
+  closeCorrectionModal();
 
   document.getElementById("recordsMessage").textContent =
     "Saving attendance correction...";
@@ -1252,8 +1369,8 @@ function correctAttendanceRecord(record) {
     {
       attendanceId: record.attendanceId,
       field: field,
-      newValue: newValue.trim(),
-      reason: reason.trim()
+      newValue: newValue,
+      reason: reason
     }
   );
 }

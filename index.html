@@ -257,6 +257,13 @@ th { background: #e2e8f0; }
     Start Attendance Camera
   </button>
 
+  <button type="button" id="switchAttendanceCamera"
+    class="secondary"
+    onclick="switchAttendanceCamera()"
+    disabled>
+    Switch to Rear Camera
+  </button>
+
   <button type="button" id="markInButton"
     class="success"
     onclick="markFaceAttendance('IN')" disabled>
@@ -404,6 +411,13 @@ th { background: #e2e8f0; }
       Start Camera
     </button>
 
+    <button type="button" id="switchCameraButton"
+      class="secondary"
+      onclick="switchWorkerCamera()"
+      disabled>
+      Switch to Rear Camera
+    </button>
+
     <button type="button" id="captureButton"
       onclick="captureFace()" disabled>
       Capture Face Sample
@@ -463,13 +477,14 @@ let loginTimeout = null;
 let cameraStream = null;
 let attendanceStream = null;
 
+let cameraFacingMode = "user";
+let attendanceFacingMode = "user";
+
 let faceSamples = [];
 let modelsLoaded = false;
 let attendanceBusy = false;
 
-// Where to return after attendance
 let attendanceReturnPage = "landingPage";
-
 let attendanceEventInProgress = "";
 
 const MODEL_SOURCES = [
@@ -582,7 +597,6 @@ window.addEventListener("message", function(event) {
   const action = pendingAction;
   pendingAction = "";
 
-  // OWNER LOGIN RESPONSE
   if (action === "login") {
 
     clearTimeout(loginTimeout);
@@ -606,7 +620,6 @@ window.addEventListener("message", function(event) {
   }
 
 
-  // WORKER REGISTRATION RESPONSE
   if (action === "registerWorker") {
 
     const button = document.getElementById("registerButton");
@@ -632,7 +645,6 @@ window.addEventListener("message", function(event) {
   }
 
 
-  // FACE ATTENDANCE RESPONSE
   if (action === "faceAttendance") {
 
     attendanceBusy = false;
@@ -641,6 +653,9 @@ window.addEventListener("message", function(event) {
       !attendanceStream;
 
     document.getElementById("markOutButton").disabled =
+      !attendanceStream;
+
+    document.getElementById("switchAttendanceCamera").disabled =
       !attendanceStream;
 
     if (data.success) {
@@ -664,7 +679,6 @@ window.addEventListener("message", function(event) {
   }
 
 
-  // ATTENDANCE RECORDS RESPONSE
   if (action === "getAttendanceRecords") {
 
     const button = document.getElementById("loadRecordsButton");
@@ -692,7 +706,6 @@ window.addEventListener("message", function(event) {
   }
 
 
-  // ATTENDANCE CORRECTION RESPONSE
   if (action === "correctAttendance") {
 
     if (data.success) {
@@ -804,6 +817,22 @@ async function loadFaceModels(statusElementId) {
 
 
 /************************************************
+ * CAMERA HELPER
+ ************************************************/
+
+async function openCameraStream(facingMode) {
+
+  return await navigator.mediaDevices.getUserMedia({
+    video: {
+      facingMode: { exact: facingMode }
+    },
+    audio: false
+  });
+
+}
+
+
+/************************************************
  * WORKER REGISTRATION CAMERA
  ************************************************/
 
@@ -816,8 +845,10 @@ async function startCamera() {
 
     await loadFaceModels("workerMessage");
 
+    cameraFacingMode = "user";
+
     cameraStream = await navigator.mediaDevices.getUserMedia({
-      video: { facingMode: "user" },
+      video: { facingMode: { ideal: "user" } },
       audio: false
     });
 
@@ -826,7 +857,12 @@ async function startCamera() {
     video.srcObject = cameraStream;
     await video.play();
 
-    document.getElementById("captureButton").disabled = false;
+    document.getElementById("captureButton").disabled =
+      faceSamples.length >= 5;
+
+    document.getElementById("switchCameraButton").disabled = false;
+
+    updateWorkerCameraButton();
 
     document.getElementById("workerMessage").textContent =
       "Camera ready. Capture five samples.";
@@ -839,6 +875,106 @@ async function startCamera() {
     button.disabled = false;
 
   }
+
+}
+
+
+/************************************************
+ * SWITCH WORKER REGISTRATION CAMERA
+ ************************************************/
+
+async function switchWorkerCamera() {
+
+  if (!cameraStream) return;
+
+  const switchButton = document.getElementById("switchCameraButton");
+  const captureButton = document.getElementById("captureButton");
+  const video = document.getElementById("camera");
+
+  switchButton.disabled = true;
+  captureButton.disabled = true;
+
+  document.getElementById("workerMessage").textContent =
+    "Switching camera...";
+
+  const previousFacingMode = cameraFacingMode;
+
+  const nextFacingMode =
+    previousFacingMode === "user" ? "environment" : "user";
+
+  cameraStream.getTracks().forEach(track => track.stop());
+
+  cameraStream = null;
+  video.srcObject = null;
+
+  try {
+
+    cameraStream = await openCameraStream(nextFacingMode);
+
+    cameraFacingMode = nextFacingMode;
+
+    video.srcObject = cameraStream;
+    await video.play();
+
+    updateWorkerCameraButton();
+
+    captureButton.disabled = faceSamples.length >= 5;
+
+    document.getElementById("workerMessage").textContent =
+      "Camera switched successfully. You can continue capturing samples.";
+
+  } catch (error) {
+
+    document.getElementById("workerMessage").textContent =
+      "Could not switch camera. Trying to restore previous camera...";
+
+    try {
+
+      cameraStream = await openCameraStream(previousFacingMode);
+
+      cameraFacingMode = previousFacingMode;
+
+      video.srcObject = cameraStream;
+      await video.play();
+
+      updateWorkerCameraButton();
+
+      captureButton.disabled = faceSamples.length >= 5;
+
+      document.getElementById("workerMessage").textContent =
+        "Previous camera restored.";
+
+    } catch (restoreError) {
+
+      cameraStream = null;
+      video.srcObject = null;
+
+      document.getElementById("startCameraButton").disabled = false;
+
+      document.getElementById("workerMessage").textContent =
+        "Camera unavailable. Please start the camera again.";
+
+    }
+
+  } finally {
+
+    switchButton.disabled = !cameraStream;
+
+    if (cameraStream) {
+      captureButton.disabled = faceSamples.length >= 5;
+    }
+
+  }
+
+}
+
+
+function updateWorkerCameraButton() {
+
+  document.getElementById("switchCameraButton").textContent =
+    cameraFacingMode === "user"
+      ? "Switch to Rear Camera"
+      : "Switch to Front Camera";
 
 }
 
@@ -901,7 +1037,7 @@ async function captureFace() {
 
   } finally {
 
-    button.disabled = faceSamples.length >= 5;
+    button.disabled = faceSamples.length >= 5 || !cameraStream;
 
   }
 
@@ -940,9 +1076,15 @@ function stopCamera() {
 
   }
 
+  cameraFacingMode = "user";
+
   document.getElementById("camera").srcObject = null;
 
   document.getElementById("captureButton").disabled = true;
+
+  document.getElementById("switchCameraButton").disabled = true;
+  document.getElementById("switchCameraButton").textContent =
+    "Switch to Rear Camera";
 
   document.getElementById("startCameraButton").disabled = false;
 
@@ -955,12 +1097,10 @@ function stopCamera() {
 
 function openAttendancePage() {
 
-  // Remember where the user should return.
   attendanceReturnPage = ownerToken
     ? "dashboard"
     : "landingPage";
 
-  // Hide other pages.
   document.getElementById("landingPage").style.display = "none";
   document.getElementById("loginPage").style.display = "none";
   document.getElementById("dashboard").style.display = "none";
@@ -975,6 +1115,7 @@ function openAttendancePage() {
   document.getElementById("markOutButton").disabled = true;
 
   document.getElementById("startAttendanceCamera").disabled = false;
+  document.getElementById("switchAttendanceCamera").disabled = true;
 
 }
 
@@ -993,8 +1134,10 @@ async function startAttendanceCamera() {
 
     await loadFaceModels("attendanceMessage");
 
+    attendanceFacingMode = "user";
+
     attendanceStream = await navigator.mediaDevices.getUserMedia({
-      video: { facingMode: "user" },
+      video: { facingMode: { ideal: "user" } },
       audio: false
     });
 
@@ -1005,6 +1148,10 @@ async function startAttendanceCamera() {
 
     document.getElementById("markInButton").disabled = false;
     document.getElementById("markOutButton").disabled = false;
+
+    document.getElementById("switchAttendanceCamera").disabled = false;
+
+    updateAttendanceCameraButton();
 
     document.getElementById("attendanceMessage").textContent =
       "Camera ready. Look at the camera and select IN or OUT.";
@@ -1022,6 +1169,107 @@ async function startAttendanceCamera() {
 
 
 /************************************************
+ * SWITCH ATTENDANCE CAMERA
+ ************************************************/
+
+async function switchAttendanceCamera() {
+
+  if (!attendanceStream || attendanceBusy) return;
+
+  const switchButton =
+    document.getElementById("switchAttendanceCamera");
+
+  const video = document.getElementById("attendanceCamera");
+
+  switchButton.disabled = true;
+
+  document.getElementById("markInButton").disabled = true;
+  document.getElementById("markOutButton").disabled = true;
+
+  document.getElementById("attendanceMessage").textContent =
+    "Switching camera...";
+
+  const previousFacingMode = attendanceFacingMode;
+
+  const nextFacingMode =
+    previousFacingMode === "user" ? "environment" : "user";
+
+  attendanceStream.getTracks().forEach(track => track.stop());
+
+  attendanceStream = null;
+  video.srcObject = null;
+
+  try {
+
+    attendanceStream = await openCameraStream(nextFacingMode);
+
+    attendanceFacingMode = nextFacingMode;
+
+    video.srcObject = attendanceStream;
+    await video.play();
+
+    updateAttendanceCameraButton();
+
+    document.getElementById("markInButton").disabled = false;
+    document.getElementById("markOutButton").disabled = false;
+
+    document.getElementById("attendanceMessage").textContent =
+      "Camera switched successfully. You can mark attendance.";
+
+  } catch (error) {
+
+    document.getElementById("attendanceMessage").textContent =
+      "Could not switch camera. Trying to restore previous camera...";
+
+    try {
+
+      attendanceStream = await openCameraStream(previousFacingMode);
+
+      attendanceFacingMode = previousFacingMode;
+
+      video.srcObject = attendanceStream;
+      await video.play();
+
+      updateAttendanceCameraButton();
+
+      document.getElementById("attendanceMessage").textContent =
+        "Previous camera restored.";
+
+      document.getElementById("markInButton").disabled = false;
+      document.getElementById("markOutButton").disabled = false;
+
+    } catch (restoreError) {
+
+      attendanceStream = null;
+      video.srcObject = null;
+
+      document.getElementById("startAttendanceCamera").disabled = false;
+
+      document.getElementById("attendanceMessage").textContent =
+        "Camera unavailable. Please start the attendance camera again.";
+
+    }
+
+  } finally {
+
+    switchButton.disabled = !attendanceStream;
+
+  }
+
+}
+
+
+function updateAttendanceCameraButton() {
+
+  document.getElementById("switchAttendanceCamera").textContent =
+    attendanceFacingMode === "user"
+      ? "Switch to Rear Camera"
+      : "Switch to Front Camera";
+
+}
+
+
+/************************************************
  * STOP ATTENDANCE CAMERA
  ************************************************/
 
@@ -1034,9 +1282,15 @@ function stopAttendanceCamera() {
 
   }
 
+  attendanceFacingMode = "user";
+
   document.getElementById("attendanceCamera").srcObject = null;
 
   document.getElementById("startAttendanceCamera").disabled = false;
+
+  document.getElementById("switchAttendanceCamera").disabled = true;
+  document.getElementById("switchAttendanceCamera").textContent =
+    "Switch to Rear Camera";
 
   document.getElementById("markInButton").disabled = true;
   document.getElementById("markOutButton").disabled = true;
@@ -1049,8 +1303,6 @@ function stopAttendanceCamera() {
  ************************************************/
 
 async function markFaceAttendance(eventType) {
-
-  // No owner login required for worker attendance.
 
   if (!attendanceStream) {
 
@@ -1068,6 +1320,7 @@ async function markFaceAttendance(eventType) {
 
   document.getElementById("markInButton").disabled = true;
   document.getElementById("markOutButton").disabled = true;
+  document.getElementById("switchAttendanceCamera").disabled = true;
 
   document.getElementById("attendanceMessage").textContent =
     "Scanning face. Please wait...";
@@ -1097,7 +1350,6 @@ async function markFaceAttendance(eventType) {
     document.getElementById("attendanceMessage").textContent =
       "Checking face and recording attendance...";
 
-    // Worker attendance is submitted without owner token.
     sendBackendRequest(
       "faceAttendance",
       "",
@@ -1120,6 +1372,9 @@ async function markFaceAttendance(eventType) {
     document.getElementById("markOutButton").disabled =
       !attendanceStream;
 
+    document.getElementById("switchAttendanceCamera").disabled =
+      !attendanceStream;
+
     document.getElementById("attendanceMessage").textContent =
       error.message || "Face scanning failed.";
 
@@ -1138,7 +1393,6 @@ function closeAttendancePage() {
 
   document.getElementById("attendancePage").style.display = "none";
 
-  // Return to owner dashboard or common landing page.
   if (attendanceReturnPage === "dashboard" && ownerToken) {
 
     document.getElementById("dashboard").style.display = "block";
@@ -1172,7 +1426,6 @@ function openAttendanceRecordsPage() {
   document.getElementById("recordsMessage").textContent = "";
   document.getElementById("recordsCount").textContent = "";
 
-  // Set today's date using Indian time.
   const now = new Date();
 
   const parts = new Intl.DateTimeFormat("en-CA", {

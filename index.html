@@ -20,7 +20,7 @@ body {
 }
 
 .container {
-  max-width: 550px;
+  max-width: 750px;
   margin: 25px auto;
   padding: 22px;
   background: white;
@@ -61,12 +61,12 @@ button:disabled {
 
 .hidden { display: none !important; }
 
-#dashboard, #workerPage, #attendancePage {
+#dashboard, #workerPage, #attendancePage, #recordsPage {
   display: none;
 }
 
 #message, #dashboardMessage, #workerMessage,
-#attendanceMessage {
+#attendanceMessage, #recordsMessage {
   text-align: center;
   margin-top: 14px;
   overflow-wrap: anywhere;
@@ -85,6 +85,37 @@ video {
   font-size: 13px;
   text-align: center;
 }
+
+.records-table-wrapper {
+  width: 100%;
+  overflow-x: auto;
+  margin-top: 15px;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+  min-width: 650px;
+}
+
+th, td {
+  padding: 10px 8px;
+  border: 1px solid #e2e8f0;
+  text-align: left;
+  white-space: nowrap;
+}
+
+th {
+  background: #e2e8f0;
+}
+
+.record-count {
+  text-align: center;
+  font-weight: bold;
+  margin-top: 15px;
+}
+
 </style>
 </head>
 
@@ -127,7 +158,7 @@ video {
     Mark Worker Attendance
   </button>
 
-  <button onclick="showMessage('Attendance Records')">
+  <button onclick="openAttendanceRecordsPage()">
     Attendance Records
   </button>
 
@@ -181,6 +212,51 @@ video {
 
   <button type="button" class="secondary"
     onclick="closeAttendancePage()">
+    Back to Dashboard
+  </button>
+
+</div>
+
+
+<!-- ATTENDANCE RECORDS -->
+
+<div id="recordsPage">
+
+  <h2>Attendance Records</h2>
+
+  <label for="recordsDate">Select Date</label>
+  <input type="date" id="recordsDate">
+
+  <button type="button" id="loadRecordsButton"
+    onclick="loadAttendanceRecords()">
+    Search Records
+  </button>
+
+  <p id="recordsMessage"></p>
+
+  <p id="recordsCount" class="record-count"></p>
+
+  <div class="records-table-wrapper">
+    <table id="recordsTable">
+      <thead>
+        <tr>
+          <th>Worker ID</th>
+          <th>Worker Name</th>
+          <th>IN Time</th>
+          <th>OUT Time</th>
+          <th>Break (Min)</th>
+          <th>Working (Min)</th>
+          <th>Status</th>
+        </tr>
+      </thead>
+
+      <tbody id="recordsTableBody">
+      </tbody>
+    </table>
+  </div>
+
+  <button type="button" class="secondary"
+    onclick="closeAttendanceRecordsPage()">
     Back to Dashboard
   </button>
 
@@ -458,6 +534,37 @@ window.addEventListener("message", function(event) {
 
       document.getElementById("attendanceMessage").textContent =
         data.message || "Attendance failed.";
+
+    }
+
+  }
+
+
+  /************************************************
+   * ATTENDANCE RECORDS RESPONSE
+   ************************************************/
+
+  if (action === "getAttendanceRecords") {
+
+    const button = document.getElementById("loadRecordsButton");
+
+    button.disabled = false;
+    button.textContent = "Search Records";
+
+    if (data.success) {
+
+      displayAttendanceRecords(data.records || []);
+
+      document.getElementById("recordsMessage").textContent =
+        "Records loaded successfully.";
+
+    } else {
+
+      document.getElementById("recordsMessage").textContent =
+        data.message || "Could not load attendance records.";
+
+      document.getElementById("recordsCount").textContent = "";
+      document.getElementById("recordsTableBody").replaceChildren();
 
     }
 
@@ -885,6 +992,207 @@ function closeAttendancePage() {
 
 
 /************************************************
+ * OPEN ATTENDANCE RECORDS PAGE
+ ************************************************/
+
+function openAttendanceRecordsPage() {
+
+  if (!ownerToken) {
+    alert("Please login again.");
+    return;
+  }
+
+  document.getElementById("dashboard").style.display = "none";
+  document.getElementById("recordsPage").style.display = "block";
+
+  document.getElementById("recordsMessage").textContent = "";
+  document.getElementById("recordsCount").textContent = "";
+
+  // Set today's date using Indian time.
+  const now = new Date();
+
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Kolkata",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit"
+  }).formatToParts(now);
+
+  const dateParts = {};
+
+  parts.forEach(part => {
+    dateParts[part.type] = part.value;
+  });
+
+  const today =
+    dateParts.year + "-" +
+    dateParts.month + "-" +
+    dateParts.day;
+
+  document.getElementById("recordsDate").value = today;
+
+  loadAttendanceRecords();
+
+}
+
+
+/************************************************
+ * LOAD ATTENDANCE RECORDS FROM BACKEND
+ ************************************************/
+
+function loadAttendanceRecords() {
+
+  if (!ownerToken) {
+    document.getElementById("recordsMessage").textContent =
+      "Please login again.";
+    return;
+  }
+
+  if (pendingAction) {
+    document.getElementById("recordsMessage").textContent =
+      "Please wait for the previous request.";
+    return;
+  }
+
+  const selectedDate =
+    document.getElementById("recordsDate").value;
+
+  if (!selectedDate) {
+    document.getElementById("recordsMessage").textContent =
+      "Please select a date.";
+    return;
+  }
+
+  const button = document.getElementById("loadRecordsButton");
+
+  button.disabled = true;
+  button.textContent = "Loading...";
+
+  document.getElementById("recordsMessage").textContent =
+    "Loading attendance records...";
+
+  document.getElementById("recordsCount").textContent = "";
+
+  document.getElementById("recordsTableBody").replaceChildren();
+
+  sendBackendRequest(
+    "getAttendanceRecords",
+    "",
+    "",
+    ownerToken,
+    {
+      workDate: selectedDate
+    }
+  );
+
+}
+
+
+/************************************************
+ * DISPLAY ATTENDANCE RECORDS
+ ************************************************/
+
+function displayAttendanceRecords(records) {
+
+  const tbody = document.getElementById("recordsTableBody");
+
+  tbody.replaceChildren();
+
+  document.getElementById("recordsCount").textContent =
+    "Total Records: " + records.length;
+
+  if (records.length === 0) {
+
+    const row = document.createElement("tr");
+    const cell = document.createElement("td");
+
+    cell.colSpan = 7;
+    cell.textContent = "No attendance records found for this date.";
+    cell.style.textAlign = "center";
+
+    row.appendChild(cell);
+    tbody.appendChild(row);
+
+    return;
+
+  }
+
+  records.forEach(record => {
+
+    const row = document.createElement("tr");
+
+    const values = [
+      record.workerId || "",
+      record.workerName || "",
+      formatRecordTime(record.inTime),
+      formatRecordTime(record.outTime),
+      record.breakMinutes ?? 0,
+      record.netWorkingMinutes ?? 0,
+      record.attendanceStatus || ""
+    ];
+
+    values.forEach(value => {
+
+      const cell = document.createElement("td");
+
+      cell.textContent = String(value);
+
+      row.appendChild(cell);
+
+    });
+
+    tbody.appendChild(row);
+
+  });
+
+}
+
+
+/************************************************
+ * FORMAT ATTENDANCE TIME
+ ************************************************/
+
+function formatRecordTime(value) {
+
+  if (!value) return "-";
+
+  // If the backend sends an ISO date/time string,
+  // display its time portion.
+  const text = String(value);
+
+  if (text.includes("T")) {
+    const date = new Date(text);
+
+    if (!isNaN(date.getTime())) {
+      return date.toLocaleTimeString("en-IN", {
+        timeZone: "Asia/Kolkata",
+        hour: "2-digit",
+        minute: "2-digit",
+        hour12: true
+      });
+    }
+  }
+
+  return text;
+
+}
+
+
+/************************************************
+ * CLOSE ATTENDANCE RECORDS PAGE
+ ************************************************/
+
+function closeAttendanceRecordsPage() {
+
+  document.getElementById("recordsPage").style.display = "none";
+  document.getElementById("dashboard").style.display = "block";
+
+  document.getElementById("recordsMessage").textContent = "";
+
+}
+
+
+/************************************************
  * REGISTER WORKER
  ************************************************/
 
@@ -967,6 +1275,7 @@ function logout() {
   document.getElementById("dashboard").style.display = "none";
   document.getElementById("workerPage").style.display = "none";
   document.getElementById("attendancePage").style.display = "none";
+  document.getElementById("recordsPage").style.display = "none";
 
   document.getElementById("loginPage").style.display = "block";
 
@@ -977,6 +1286,7 @@ function logout() {
   document.getElementById("dashboardMessage").textContent = "";
   document.getElementById("workerMessage").textContent = "";
   document.getElementById("attendanceMessage").textContent = "";
+  document.getElementById("recordsMessage").textContent = "";
 
 }
 

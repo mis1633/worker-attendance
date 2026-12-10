@@ -96,7 +96,7 @@ table {
   width: 100%;
   border-collapse: collapse;
   font-size: 13px;
-  min-width: 650px;
+  min-width: 740px;
 }
 
 th, td {
@@ -166,7 +166,7 @@ th {
     Verification Review
   </button>
 
-  <button onclick="showMessage('Attendance Correction')">
+  <button onclick="openAttendanceRecordsPage()">
     Attendance Correction
   </button>
 
@@ -247,6 +247,7 @@ th {
           <th>Break (Min)</th>
           <th>Working (Min)</th>
           <th>Status</th>
+          <th>Correction</th>
         </tr>
       </thead>
 
@@ -566,6 +567,20 @@ window.addEventListener("message", function(event) {
       document.getElementById("recordsCount").textContent = "";
       document.getElementById("recordsTableBody").replaceChildren();
 
+    }
+
+  }
+
+  if (action === "correctAttendance") {
+
+    if (data.success) {
+      document.getElementById("recordsMessage").textContent =
+        data.message || "Attendance corrected successfully.";
+
+      loadAttendanceRecords();
+    } else {
+      document.getElementById("recordsMessage").textContent =
+        data.message || "Attendance correction failed.";
     }
 
   }
@@ -1141,10 +1156,106 @@ function displayAttendanceRecords(records) {
 
     });
 
+    const correctionCell = document.createElement("td");
+    const editButton = document.createElement("button");
+
+    editButton.type = "button";
+    editButton.textContent = "Edit";
+    editButton.style.width = "auto";
+    editButton.style.padding = "7px 12px";
+    editButton.style.margin = "0";
+    editButton.onclick = function() {
+      correctAttendanceRecord(record);
+    };
+
+    correctionCell.appendChild(editButton);
+    row.appendChild(correctionCell);
+
     tbody.appendChild(row);
 
   });
 
+}
+
+
+/************************************************
+ * OWNER ATTENDANCE CORRECTION
+ ************************************************/
+
+function correctAttendanceRecord(record) {
+
+  if (!ownerToken) {
+    alert("Please login again.");
+    return;
+  }
+
+  if (pendingAction) {
+    alert("Please wait for the previous request.");
+    return;
+  }
+
+  const fieldChoice = prompt(
+    "Which field do you want to correct? Enter 1, 2, or 3:\\n" +
+    "1 = IN Time\\n" +
+    "2 = OUT Time\\n" +
+    "3 = Break Minutes"
+  );
+
+  if (fieldChoice === null) return;
+
+  const fieldMap = {
+    "1": "IN_Time",
+    "2": "OUT_Time",
+    "3": "Break_Minutes"
+  };
+
+  const field = fieldMap[fieldChoice.trim()];
+
+  if (!field) {
+    alert("Invalid choice.");
+    return;
+  }
+
+  let instruction = "";
+
+  if (field === "IN_Time") {
+    instruction =
+      "Enter corrected IN time as YYYY-MM-DDTHH:mm:ss+05:30.\\n" +
+      "Example: 2026-12-10T09:00:00+05:30";
+  } else if (field === "OUT_Time") {
+    instruction =
+      "Enter corrected OUT time as YYYY-MM-DDTHH:mm:ss+05:30.\\n" +
+      "Example: 2026-12-10T18:00:00+05:30";
+  } else {
+    instruction = "Enter corrected break duration in minutes (0 to 600).";
+  }
+
+  const newValue = prompt(instruction);
+  if (newValue === null || newValue.trim() === "") return;
+
+  const reason = prompt("Enter the reason for this correction:");
+  if (reason === null || reason.trim() === "") {
+    alert("Correction reason is required.");
+    return;
+  }
+
+  if (!confirm("Submit this attendance correction?")) return;
+
+  document.getElementById("recordsMessage").textContent =
+    "Saving attendance correction...";
+
+  sendBackendRequest(
+    "correctAttendance",
+    "",
+    "",
+    ownerToken,
+    {
+      attendanceId: record.attendanceId,
+      field: field,
+      newValue: newValue.trim(),
+      reason: reason.trim()
+    }
+  );
 }
 
 

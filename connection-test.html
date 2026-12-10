@@ -1,0 +1,44 @@
+
+<!DOCTYPE html>
+<html>
+<head>
+  <title>Backend Connection Test</title>
+</head>
+<body>
+  <h2>Apps Script Connection Test</h2>
+  <button onclick="testConnection()">TEST CONNECTION</button>
+  <p id="result">Not tested yet.</p>
+
+  <script>
+    async function testConnection() {
+      const result = document.getElementById("result");
+      result.textContent = "Connecting...";
+
+      try {
+        const response = await fetch(
+          "https://script.google.com/macros/s/AKfycbxTiT2fUUs7TbUYRaFFFVjF93xJaFyUQq5Xx_u8noexMOuGxX1NfMDpj272C7GZ6EEY/exec",
+          {
+            method: "POST",
+            headers: {
+              "Content-Type": "text/plain;charset=utf-8"
+            },
+            body: JSON.stringify({
+              action: "login",
+              username: "TEST_USER",
+              password: "TEST_PASSWORD"
+            })
+          }
+        );
+
+        const data = await response.json();
+
+        result.textContent = JSON.stringify(data);
+
+      } catch (error) {
+        result.textContent =
+          "Connection failed: " + error.message;
+      }
+    }
+  </script>
+</body>
+</html>

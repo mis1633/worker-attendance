@@ -152,6 +152,66 @@ th { background: #e2e8f0; }
   font-size: 16px;
 }
 
+
+/* Center-screen attendance notification */
+.attendance-popup-overlay {
+  display: none;
+  position: fixed;
+  inset: 0;
+  z-index: 3000;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: rgba(15, 23, 42, .45);
+}
+.attendance-popup {
+  width: 100%;
+  max-width: 360px;
+  padding: 26px 22px;
+  border-radius: 14px;
+  background: #fff;
+  box-shadow: 0 12px 40px rgba(0, 0, 0, .25);
+  text-align: center;
+  animation: attendancePopupIn .2s ease-out;
+}
+.attendance-popup-icon {
+  width: 54px;
+  height: 54px;
+  margin: 0 auto 14px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 28px;
+  font-weight: bold;
+}
+.attendance-popup.success .attendance-popup-icon {
+  color: #15803d;
+  background: #dcfce7;
+}
+.attendance-popup.error .attendance-popup-icon {
+  color: #b91c1c;
+  background: #fee2e2;
+}
+.attendance-popup.loading .attendance-popup-icon {
+  color: #1d4ed8;
+  background: #dbeafe;
+}
+.attendance-popup h3 {
+  margin: 0 0 8px;
+  font-size: 20px;
+}
+.attendance-popup p {
+  margin: 0;
+  color: #475569;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+@keyframes attendancePopupIn {
+  from { opacity: 0; transform: translateY(8px) scale(.97); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
 </style>
 </head>
 
@@ -447,6 +507,17 @@ th { background: #e2e8f0; }
 </div>
 
 
+
+<!-- CENTER-SCREEN ATTENDANCE POPUP -->
+<div id="attendancePopupOverlay" class="attendance-popup-overlay"
+     role="alertdialog" aria-live="assertive" aria-modal="true">
+  <div id="attendancePopup" class="attendance-popup loading">
+    <div id="attendancePopupIcon" class="attendance-popup-icon">…</div>
+    <h3 id="attendancePopupTitle">Please wait</h3>
+    <p id="attendancePopupText">Processing attendance...</p>
+  </div>
+</div>
+
 <!-- HIDDEN APPS SCRIPT CONNECTION -->
 
 <iframe name="appsScriptFrame"
@@ -494,6 +565,44 @@ const MODEL_SOURCES = [
 
 const backendForm = document.getElementById("backendForm");
 const loginButton = document.getElementById("loginButton");
+
+let attendancePopupTimer = null;
+
+function showAttendancePopup(message, type = "loading", autoHideMs = 0) {
+  const overlay = document.getElementById("attendancePopupOverlay");
+  const popup = document.getElementById("attendancePopup");
+  const icon = document.getElementById("attendancePopupIcon");
+  const title = document.getElementById("attendancePopupTitle");
+  const text = document.getElementById("attendancePopupText");
+
+  clearTimeout(attendancePopupTimer);
+
+  popup.className = "attendance-popup " + type;
+  text.textContent = message;
+
+  if (type === "success") {
+    icon.textContent = "✓";
+    title.textContent = "Success";
+  } else if (type === "error") {
+    icon.textContent = "!";
+    title.textContent = "Unable to Mark Attendance";
+  } else {
+    icon.textContent = "…";
+    title.textContent = "Please wait";
+  }
+
+  overlay.style.display = "flex";
+
+  if (autoHideMs > 0) {
+    attendancePopupTimer = setTimeout(hideAttendancePopup, autoHideMs);
+  }
+}
+
+function hideAttendancePopup() {
+  clearTimeout(attendancePopupTimer);
+  document.getElementById("attendancePopupOverlay").style.display = "none";
+}
+
 
 
 /************************************************
@@ -662,15 +771,21 @@ window.addEventListener("message", function(event) {
 
       const eventType = attendanceEventInProgress;
 
-      document.getElementById("attendanceMessage").textContent =
+      showAttendancePopup(
         eventType === "IN"
-          ? "Your IN attendance recorded successfully."
-          : "Your OUT attendance recorded successfully.";
+          ? "Your IN attendance has been recorded successfully."
+          : "Your OUT attendance has been recorded successfully.",
+        "success",
+        3500
+      );
 
     } else {
 
-      document.getElementById("attendanceMessage").textContent =
-        data.message || "Attendance failed.";
+      showAttendancePopup(
+        data.message || "Attendance failed. Please try again.",
+        "error",
+        4500
+      );
 
     }
 
@@ -1306,8 +1421,7 @@ async function markFaceAttendance(eventType) {
 
   if (!attendanceStream) {
 
-    document.getElementById("attendanceMessage").textContent =
-      "Please start the camera first.";
+    showAttendancePopup("Please start the camera first.", "error", 3500);
 
     return;
 
@@ -1322,8 +1436,7 @@ async function markFaceAttendance(eventType) {
   document.getElementById("markOutButton").disabled = true;
   document.getElementById("switchAttendanceCamera").disabled = true;
 
-  document.getElementById("attendanceMessage").textContent =
-    "Scanning face. Please wait...";
+  showAttendancePopup("Scanning face. Please wait...", "loading");
 
   try {
 
@@ -1347,8 +1460,7 @@ async function markFaceAttendance(eventType) {
 
     const descriptor = Array.from(detections[0].descriptor);
 
-    document.getElementById("attendanceMessage").textContent =
-      "Checking face and recording attendance...";
+    showAttendancePopup("Face verified. Recording attendance...", "loading");
 
     sendBackendRequest(
       "faceAttendance",
@@ -1375,8 +1487,11 @@ async function markFaceAttendance(eventType) {
     document.getElementById("switchAttendanceCamera").disabled =
       !attendanceStream;
 
-    document.getElementById("attendanceMessage").textContent =
-      error.message || "Face scanning failed.";
+    showAttendancePopup(
+      error.message || "Face scanning failed.",
+      "error",
+      4500
+    );
 
   }
 

@@ -429,23 +429,23 @@ th { background: #e2e8f0; }
   <h2>Worker Management</h2>
   <h3>Add New Worker</h3>
 
-  <form id="workerForm" novalidate>
+  <form id="workerForm">
 
-    <label>Worker Name *</label>
+    <label>Worker Name</label>
     <input id="workerName" type="text"
       placeholder="Enter worker name" required>
 
-    <label>Mobile Number *</label>
+    <label>Mobile Number</label>
     <input id="workerMobile" type="tel"
       placeholder="Enter mobile number" required>
 
     <label>Daily Wage (₹)</label>
     <input id="workerWage" type="number"
       min="1" step="0.01"
-      placeholder="Enter daily wage">
+      placeholder="Enter daily wage" required>
 
     <label>Joining Date</label>
-    <input id="joiningDate" type="date">
+    <input id="joiningDate" type="date" required>
 
     <label>Contractor ID (optional)</label>
     <input id="contractorId" type="text"
@@ -1936,16 +1936,6 @@ document.getElementById("workerForm")
 
   event.preventDefault();
 
-  // Only Worker Name and Mobile Number are mandatory.
-  const workerNameValue = document.getElementById("workerName").value.trim();
-  const workerMobileValue = document.getElementById("workerMobile").value.trim();
-
-  if (!workerNameValue || !workerMobileValue) {
-    document.getElementById("workerMessage").textContent =
-      "Please enter Worker Name and Mobile Number.";
-    return;
-  }
-
   if (!ownerToken) {
 
     document.getElementById("workerMessage").textContent =
@@ -1972,9 +1962,9 @@ document.getElementById("workerForm")
 
   const workerData = {
 
-    Worker_Name: workerNameValue,
+    Worker_Name: document.getElementById("workerName").value.trim(),
 
-    Mobile_Number: workerMobileValue,
+    Mobile_Number: document.getElementById("workerMobile").value.trim(),
 
     Daily_Wage: document.getElementById("workerWage").value,
 

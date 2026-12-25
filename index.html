@@ -429,7 +429,7 @@ th { background: #e2e8f0; }
   <h2>Worker Management</h2>
   <h3>Add New Worker</h3>
 
-  <form id="workerForm">
+  <form id="workerForm" novalidate>
 
     <label>Worker Name *</label>
     <input id="workerName" type="text"
@@ -1936,6 +1936,16 @@ document.getElementById("workerForm")
 
   event.preventDefault();
 
+  // Only Worker Name and Mobile Number are mandatory.
+  const workerNameValue = document.getElementById("workerName").value.trim();
+  const workerMobileValue = document.getElementById("workerMobile").value.trim();
+
+  if (!workerNameValue || !workerMobileValue) {
+    document.getElementById("workerMessage").textContent =
+      "Please enter Worker Name and Mobile Number.";
+    return;
+  }
+
   if (!ownerToken) {
 
     document.getElementById("workerMessage").textContent =
@@ -1962,9 +1972,9 @@ document.getElementById("workerForm")
 
   const workerData = {
 
-    Worker_Name: document.getElementById("workerName").value.trim(),
+    Worker_Name: workerNameValue,
 
-    Mobile_Number: document.getElementById("workerMobile").value.trim(),
+    Mobile_Number: workerMobileValue,
 
     Daily_Wage: document.getElementById("workerWage").value,
 
